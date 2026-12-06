@@ -2,13 +2,14 @@
  * 풍경 공통 부품 — Scenes.tsx(처음 5장)·MoreScenes.tsx·Bright*.tsx가 같이 쓴다.
  * 움직임: 모든 장면은 t(0~1, 한 바퀴 = SCENE_LOOP_MS)를 받아 그 순간을 그린다. t가 끝(1)에서 처음(0)으로 넘어갈 때
  * 이어지도록 움직임은 모두 "한 바퀴에 정수 번" 돈다. 앱은 t를 계속 흘려 보내고(AnimatedScene),
- * 안드로이드 위젯은 t = 0, 1/32, … 으로 32장을 구워 넘겨 ViewFlipper로 150ms마다 넘긴다(lib/sceneRaster.ts).
+ * 안드로이드 위젯은 t = 0, 1/24, … 으로 24장을 구워 넘겨 ViewFlipper로 200ms마다 넘긴다(lib/sceneRaster.ts, 예전 APK는 32장·150ms).
  * 2026-12-06 사용자 "너무 빨라서 어지러워" → 한 바퀴 2.4초·16장에서 4.8초·32장으로 늦춤(위젯 넘김 간격은 그대로라 APK와 상관없이 느려짐).
  * t가 없으면(undefined) 멈춘 그림 — 움직임 줄이기 설정, 미리보기.
  */
 
 export const SCENE_LOOP_MS = 4800;
-export const SCENE_FRAMES = 32;
+/** 위젯 한 바퀴 장 수 (새 APK: 24장 × 200ms = 4.8초. 그 전 APK는 WidgetSync가 32장 × 150ms로) */
+export const SCENE_FRAMES = 24;
 
 export const SANS = "Pretendard, 'Noto Sans KR', 'Apple SD Gothic Neo', sans-serif";
 export const TAU = Math.PI * 2;

@@ -113,9 +113,9 @@ function Sync() {
         ddays: upcoming.slice(0, 3).map((x) => ({ title: x.i.title, days: x.d })),
       });
       // 밤 풍경 위젯: 놓인 것만(위젯마다 고른 그림), 내용(오늘·최근 14일·시각·공부 중)이 바뀌었을 때만 PNG로 굽는다.
-      // 새 APK(v2)는 움직임 32장, 예전 APK는 한 장.
+      // v2 이상 APK는 움직임 여러 장, 예전 APK는 한 장.
       if (days && !sceneBusy.current) {
-        const { keys, version } = await installedScenes();
+        const { keys, version, px } = await installedScenes();
         if (version >= 2 && !catalogSent.current) {
           // 위젯 설정 화면(어떤 그림을 띄울지 고르기)에 보일 목록 — 앱을 열 때 한 번
           catalogSent.current = true;
@@ -125,8 +125,8 @@ function Sync() {
         if (keys.length) {
           const runSubj = running && !running.lecture && running.subject !== "기타" ? running.subject : null;
           const sd = sceneData(days, dayNo, now, runSubj, streaks(days, dayNo).current);
-          // 공부 중이면 5분 단위로만 다시 굽는다 (움직임 32장은 무거워서)
-          const sig = JSON.stringify([keys, version, sd.hour, sd.running, Math.round(s.todaySec / (runSubj ? 300 : 60)), sd.days.map((x) => Math.round(x.total / 60))]);
+          // 공부 중이면 5분 단위로만 다시 굽는다 (움직임 여러 장은 무거워서)
+          const sig = JSON.stringify([keys, version, px, sd.hour, sd.running, Math.round(s.todaySec / (runSubj ? 300 : 60)), sd.days.map((x) => Math.round(x.total / 60))]);
           if (sig !== sceneSig.current) {
             sceneBusy.current = true;
             try {
@@ -134,7 +134,8 @@ function Sync() {
               const anim = version >= 2;
               for (const k of keys) {
                 try {
-                  const frames = await renderSceneFrames(k, sd, anim ? undefined : 1);
+                  // v3: 24장(200ms), v2: 32장(150ms) — 둘 다 한 바퀴 4.8초. 위젯 실제 크기에 맞춰 굽는다(v3만 알려 줌)
+                  const frames = await renderSceneFrames(k, sd, !anim ? 1 : version >= 3 ? 24 : 32, px[k]);
                   if (!frames.length) continue;
                   // 한 그림씩 넘긴다 — 다 굽기 전에도 먼저 끝난 위젯부터 바뀌게
                   await pushScenes(anim ? { frames: { [k]: frames } } : { images: { [k]: frames[0] } });

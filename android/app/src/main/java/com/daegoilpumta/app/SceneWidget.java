@@ -22,7 +22,7 @@ import org.json.JSONObject;
  * 그림은 웹이 components/scenes/*를 PNG로 구워 WidgetBridge.scenes로 넘긴다 → 앱 화면(통계 「오늘의 풍경」)과 위젯이 똑같다.
  *
  * 움직임 (2026-12-06 이어서, 사용자: "기차가 달리지 않고 반딧불이 움직이지 않아 아쉬워"):
- *   웹이 한 바퀴(4.8초)를 32장으로 구워 넘기면 files/scenes/<key>/f0.png … f31.png 로 저장하고,
+ *   웹이 한 바퀴(4.8초)를 24장으로 구워 넘기면 files/scenes/<key>/f0.png … f23.png 로 저장하고(내용은 WebP),
  *   ViewFlipper가 150ms마다 한 장씩 넘긴다(화면이 꺼지면 ViewFlipper가 알아서 멈춤).
  *   그림은 비트맵으로 넘기지 않고 FileProvider 주소(content://)로 넘긴다 — 여러 장을 비트맵으로 넣으면
  *   위젯 갱신 한 번의 크기 제한(1MB 안팎)을 넘기 때문. 런처(홈 화면 앱)에 읽기 권한을 준다.

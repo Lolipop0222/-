@@ -31,7 +31,8 @@ type Bridge = {
   update: (d: WidgetData) => Promise<void>;
   // 밤 풍경 위젯 (2026-12-06 추가 — 예전 APK엔 없음)
   // 놓인 위젯이 보여 줄 그림 key → 개수. 새 APK(2026-12-06 이어서)는 "_v": 2 를 같이 준다 = 움직임(frames)·그림 고르기 지원
-  installed?: () => Promise<Record<string, number>>;
+  // "_v": 3 (2026-12-06 화질) = 24장·200ms, "_px": { key: [가로, 세로] } = 그 그림을 띄운 위젯의 실제 화소 크기
+  installed?: () => Promise<Record<string, unknown>>;
   scenes?: (d: { images?: Record<string, string>; frames?: Record<string, string[]> }) => Promise<void>;
   // 위젯 설정 화면(그림 고르기)에 보일 목록
   catalog?: (d: { items: { key: string; title: string; wide: boolean; candidate: boolean; path: string }[] }) => Promise<void>;
@@ -58,18 +59,25 @@ export async function pushWidget(d: WidgetData): Promise<void> {
 }
 
 /** 홈 화면에 놓인 밤 풍경 위젯들이 보여 줄 그림 key. version 2 = 움직임·그림 고르기를 아는 APK. 예전 APK면 version 1 */
-export async function installedScenes(): Promise<{ keys: string[]; version: number }> {
+export async function installedScenes(): Promise<{ keys: string[]; version: number; px: Record<string, [number, number]> }> {
   const b = bridge();
-  if (!b?.installed) return { keys: [], version: 0 };
+  if (!b?.installed) return { keys: [], version: 0, px: {} };
   try {
     const r = (await b.installed()) ?? {};
     const version = Number(r._v ?? 1);
     const keys = Object.entries(r)
-      .filter(([k, n]) => k !== "_v" && Number(n) > 0)
+      .filter(([k, n]) => !k.startsWith("_") && Number(n) > 0)
       .map(([k]) => k);
-    return { keys, version };
+    const px: Record<string, [number, number]> = {};
+    const raw = r._px;
+    if (raw && typeof raw === "object") {
+      for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+        if (Array.isArray(v) && v.length === 2 && v.every((x) => Number.isFinite(Number(x)) && Number(x) > 0)) px[k] = [Number(v[0]), Number(v[1])];
+      }
+    }
+    return { keys, version, px };
   } catch {
-    return { keys: [], version: 0 };
+    return { keys: [], version: 0, px: {} };
   }
 }
 

@@ -19,7 +19,7 @@ import org.json.JSONArray;
  * 웹(대품타 화면) → 홈 화면 위젯으로 오늘 공부 정보를 넘기는 다리 (2026-12-06, 갤럭시 탭 위젯).
  * 웹이 Capacitor.Plugins.WidgetBridge.update({...})를 부르면 SharedPreferences에 저장하고 위젯을 다시 그린다.
  * 밤 풍경 위젯: installed()로 놓인 위젯들이 보여 줄 그림 key를 알려 주고("_v": 2 = 움직임·그림 고르기를 아는 APK),
- *   scenes({frames:{city:[base64 PNG × 32]}}) 또는 예전 방식 scenes({images:{city: base64}})로 그림을 받고,
+ *   scenes({frames:{city:[base64 WebP × 24]}}) 또는 예전 방식 scenes({images:{city: base64}})로 그림을 받고,
  *   catalog({items:[{key,title,wide,candidate,path}]})로 위젯 설정 화면에 보일 그림 목록을 받는다.
  * 웹 쪽은 components/WidgetSync.tsx · lib/widget.ts · lib/sceneRaster.ts.
  */
@@ -35,19 +35,39 @@ public class WidgetBridgePlugin extends Plugin {
         call.resolve();
     }
 
-    /** 놓인 밤 풍경 위젯들이 보여 줄 그림 { city: 1, train: 2, …, _v: 2 } — 놓인 것만 웹이 그림을 굽는다 */
+    /**
+     * 놓인 밤 풍경 위젯들이 보여 줄 그림 { city: 1, train: 2, …, _v: 3, _px: { city: [가로px, 세로px] } } — 놓인 것만 웹이 그림을 굽는다.
+     * _v 3 = 24장을 200ms마다 넘기는 APK, _px = 그 그림을 띄운 위젯 중 가장 큰 실제 화소 크기(가로 놓기 기준) — 웹이 이 크기에 맞춰 선명하게 굽는다.
+     */
     @PluginMethod
     public void installed(PluginCall call) {
         Context ctx = getContext();
         AppWidgetManager manager = AppWidgetManager.getInstance(ctx);
         JSObject out = new JSObject();
+        JSObject px = new JSObject();
+        float dens = ctx.getResources().getDisplayMetrics().density;
         for (SceneWidget w : SceneWidget.all()) {
             for (int id : manager.getAppWidgetIds(new ComponentName(ctx, w.getClass()))) {
                 String k = w.sceneFor(ctx, id);
                 out.put(k, out.optInt(k, 0) + 1);
+                android.os.Bundle o = manager.getAppWidgetOptions(id);
+                int wd = o != null ? Math.max(o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0), o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)) : 0;
+                int hd = o != null ? o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0) : 0;
+                if (wd > 0 && hd > 0) {
+                    int pw = Math.round(wd * dens);
+                    int ph = Math.round(hd * dens);
+                    org.json.JSONArray prev = px.optJSONArray(k);
+                    if (prev == null || prev.optInt(0) * prev.optInt(1) < pw * ph) {
+                        JSArray a = new JSArray();
+                        a.put(pw);
+                        a.put(ph);
+                        px.put(k, a);
+                    }
+                }
             }
         }
-        out.put("_v", 2);
+        out.put("_v", 3);
+        out.put("_px", px);
         call.resolve(out);
     }
 
