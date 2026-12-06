@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 밤 풍경 위젯 (SceneWidget.java): 웹이 구운 그림 한 장. 위젯 비율이 조금 달라도 가운데를 꽉 채운다(centerCrop) -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_bg"
+    android:clipToOutline="true">
+    <ImageView
+        android:id="@+id/scene_img"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="공부 기록으로 그린 밤 풍경"
+        android:scaleType="centerCrop"
+        android:visibility="gone" />
+    <TextView
+        android:id="@+id/scene_empty"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:gravity="center"
+        android:padding="12dp"
+        android:text="대품타를 한 번 열면\n그림이 그려져요"
+        android:textColor="#A9A4C8"
+        android:textSize="12sp" />
+</FrameLayout>

@@ -27,7 +27,12 @@ export type WidgetData = {
   ddays?: { title: string; days: number }[]; // 다가오는 디데이 3개까지
 };
 
-type Bridge = { update: (d: WidgetData) => Promise<void> };
+type Bridge = {
+  update: (d: WidgetData) => Promise<void>;
+  // 밤 풍경 위젯 (2026-12-06 추가 — 예전 APK엔 없음)
+  installed?: () => Promise<Record<string, number>>;
+  scenes?: (d: { images: Record<string, string> }) => Promise<void>;
+};
 
 function bridge(): Bridge | null {
   if (typeof window === "undefined") return null;
@@ -46,5 +51,30 @@ export async function pushWidget(d: WidgetData): Promise<void> {
     await b.update(d);
   } catch {
     // 위젯이 없거나 예전 APK — 조용히 넘어감
+  }
+}
+
+/** 홈 화면에 놓인 밤 풍경 위젯 종류 (city·desk·jars·train·moon → 개수). 예전 APK면 빈 값 */
+export async function installedScenes(): Promise<string[]> {
+  const b = bridge();
+  if (!b?.installed) return [];
+  try {
+    const r = await b.installed();
+    return Object.entries(r ?? {})
+      .filter(([, n]) => Number(n) > 0)
+      .map(([k]) => k);
+  } catch {
+    return [];
+  }
+}
+
+/** 구운 PNG(base64)들을 위젯에 넘긴다 */
+export async function pushScenes(images: Record<string, string>): Promise<void> {
+  const b = bridge();
+  if (!b?.scenes) return;
+  try {
+    await b.scenes({ images });
+  } catch {
+    // 조용히
   }
 }

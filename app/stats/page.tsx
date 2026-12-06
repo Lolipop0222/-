@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { AppLoader } from "@/components/BrandLoader";
 import { useStudy } from "@/components/StudyProvider";
 import { HEATMAP_MIN_DAYS, StatsPanel } from "@/components/stats/StatsView";
+import SceneGallery from "@/components/scenes/SceneGallery";
 import { Card, ErrorText, Segmented, SubHeader } from "@/components/ui";
 import { useChartTheme } from "@/lib/chartTheme";
 import { dayNoStart, kstDayNo } from "@/lib/stats";
@@ -71,6 +72,7 @@ export default function StatsPage() {
             }
           />
         )}
+        {today !== null && data && <SceneGallery sessions={data.sessions} today={today} />}
         <p className="px-1 text-[11px] leading-relaxed text-faint">순위·레벨과 같은 기준이에요(타이머·직접 입력 모두). 기타·인강과 한 번에 4시간 넘게 켜 둔 기록은 빠지고, 하루는 한국 시간 0시 기준, 기록은 시작한 날에 세요.</p>
       </div>
     </>

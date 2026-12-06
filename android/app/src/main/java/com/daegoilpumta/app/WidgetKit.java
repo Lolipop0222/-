@@ -19,6 +19,7 @@ import org.json.JSONObject;
  * 위젯들이 같이 쓰는 것 (2026-12-06): 웹이 넘긴 JSON 읽기, 한국 날짜, 시간 글자, 앱 열기, 모든 위젯 다시 그리기.
  * 위젯 종류: StudyWidget(오늘 공부) · WeekWidget(이번 주 그래프) · RingWidget(오늘 링) · GrassWidget(공부 잔디)
  *            · DdayWidget(디데이) · QuickWidget(빠른 시작)
+ *            · 밤 풍경 SceneWidget: CityWidget · DeskWidget · JarsWidget · TrainWidget · MoonWidget
  */
 public final class WidgetKit {
 
@@ -110,7 +111,8 @@ public final class WidgetKit {
     public static void updateAll(Context context) {
         StudyWidget.updateAll(context);
         AppWidgetManager manager = AppWidgetManager.getInstance(context);
-        ArtWidget[] kinds = { new WeekWidget(), new RingWidget(), new GrassWidget(), new DdayWidget(), new QuickWidget() };
+        java.util.List<ArtWidget> kinds = new java.util.ArrayList<>(java.util.Arrays.asList(new WeekWidget(), new RingWidget(), new GrassWidget(), new DdayWidget(), new QuickWidget()));
+        kinds.addAll(java.util.Arrays.asList(SceneWidget.all()));
         for (ArtWidget k : kinds) {
             int[] ids = manager.getAppWidgetIds(new ComponentName(context, k.getClass()));
             for (int id : ids) k.render(context, manager, id);

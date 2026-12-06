@@ -2,7 +2,7 @@
 
 /**
  * 공부 통계 — 아트로 보기 (2026-12-06, 사용자: "가독성이 조금 떨어지더라도 창의적이고 아름답게 내 공부 시간을 표시").
- * 공부 나이테 · 과목 꽃 · 공부 도시 · 공부 음파 · 공부 행성계. 정확한 숫자보다 "느낌"을 보여 주는 그림이라 카드마다 읽는 법을 적는다.
+ * 공부 도시 · 공부 음파 · 공부 행성계. (나이테·과목 꽃은 사용자가 별로라고 해서 뺐다 — 커밋 0927e32에 있음) 정확한 숫자보다 "느낌"을 보여 주는 그림이라 카드마다 읽는 법을 적는다.
  * SVG 직접, 색은 토큰과 과목 색(var(--s-*))만. 무작위처럼 보이는 모양은 날짜로 만든 고정 값(hash)이라 그릴 때마다 같다.
  */
 
@@ -41,139 +41,6 @@ function byWeek(days: DayStat[]): DayStat[] {
     for (const s of RANKED_SUBJECTS) w.by[s] += d.by[s];
   }
   return out;
-}
-
-// ───────────────────────── 공부 나이테 ─────────────────────────
-/** 가운데가 첫날, 바깥이 오늘. 나이테 굵기 = 그날(주) 공부 시간, 색 = 그날 가장 많이 한 과목 */
-export function TreeRings({ days }: { days: DayStat[] }) {
-  const units = days.length > 62 ? byWeek(days) : days;
-  const H = 300;
-  const cx = W / 2;
-  const cy = H / 2;
-  const R0 = 9;
-  const Rmax = 138;
-  const sum = units.reduce((a, u) => a + u.total, 0);
-  const max = Math.max(1, ...units.map((u) => u.total));
-  const gap = 0.7;
-  const room = Math.max(10, Rmax - R0 - gap * units.length);
-  // 나이테 하나의 모양: 살짝 일그러진 원 (나무처럼 한쪽으로 조금 더 자람)
-  const ring = (r: number, seed: number) => {
-    const p1 = hash(seed) * Math.PI * 2;
-    const p2 = hash(seed + 0.5) * Math.PI * 2;
-    const a = Math.min(3.2, 0.6 + r * 0.025);
-    let d = "";
-    for (let i = 0; i <= 72; i++) {
-      const t = (i / 72) * Math.PI * 2;
-      const rr = r + a * (0.6 * Math.sin(3 * t + p1) + 0.4 * Math.sin(5 * t + p2)) + r * 0.05 * Math.cos(t - 0.6);
-      d += `${i ? "L" : "M"}${f(cx + rr * Math.cos(t))} ${f(cy + rr * Math.sin(t))}`;
-    }
-    return d + "Z";
-  };
-  const rings: { u: DayStat; i: number; w: number; mid: number; outer: number; top: RankedSubject | null }[] = [];
-  for (let i = 0, at = R0; i < units.length; i++) {
-    const u = units[i];
-    const w = sum ? (u.total / sum) * room : 0;
-    rings.push({ u, i, w, mid: at + gap + w / 2, outer: at + gap + w, top: topSubject(u.by) });
-    at += gap + w;
-  }
-  const r = rings.length ? rings[rings.length - 1].outer : R0;
-  const best = rings.reduce((a, b) => (b.u.total > a.u.total ? b : a), rings[0]);
-  return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full" role="img" aria-label="공부 나이테">
-      {/* 갈라진 결 */}
-      {[0.3, 2.2, 4.1].map((t, k) => (
-        <path key={k} d={`M${f(cx + 6 * Math.cos(t))} ${f(cy + 6 * Math.sin(t))}L${f(cx + (r - 4) * Math.cos(t + 0.05))} ${f(cy + (r - 4) * Math.sin(t + 0.05))}`} stroke="var(--line)" strokeWidth={0.6} />
-      ))}
-      {rings.map(({ u, i, w, mid, top }) =>
-        u.total > 0 && top ? (
-          <path key={i} d={ring(mid, u.day)} fill="none" stroke={SUBJECT_COLOR[top]} strokeWidth={f(Math.max(0.8, w))} strokeOpacity={f(0.35 + 0.6 * (u.total / max))} strokeLinejoin="round" />
-        ) : (
-          <path key={i} d={ring(mid, u.day)} fill="none" stroke="var(--line)" strokeWidth={0.5} />
-        ),
-      )}
-      {/* 늦은 나무(나이테 경계) */}
-      {rings.map(({ i, outer, u }) => (u.total > 0 ? <path key={`e${i}`} d={ring(outer, u.day)} fill="none" stroke="var(--surface)" strokeWidth={0.45} /> : null))}
-      <circle cx={cx} cy={cy} r={R0 - 2} fill="var(--brand-gold)" opacity={0.75} />
-      {/* 나무껍질 */}
-      <path d={ring(r + 4, 999)} fill="none" stroke="var(--muted)" strokeWidth={2.4} strokeDasharray="7 2 3 2" strokeLinecap="round" opacity={0.7} />
-      {best && best.u.total > 0 && (
-        <g>
-          <path d={`M${f(cx + best.mid * Math.cos(-0.9))} ${f(cy + best.mid * Math.sin(-0.9))}L${W - 8} 14`} stroke="var(--text)" strokeWidth={0.6} strokeDasharray="2 2" />
-          <text x={W - 8} y={10} textAnchor="end" fontSize="8.5" fill="var(--text)">
-            가장 굵은 나이테 · {dayLabel(best.u.day)}
-            {days.length > 62 ? "주" : ""} {hmText(best.u.total)}
-          </text>
-        </g>
-      )}
-    </svg>
-  );
-}
-
-// ───────────────────────── 과목 꽃 ─────────────────────────
-/** 꽃잎 하나 = 과목, 길이 = 그 과목 시간, 수술 = 공부한 날 */
-export function SubjectFlower({ by, activeDays, total }: { by: BySubject; activeDays: number; total: number }) {
-  const id = useId().replace(/:/g, "");
-  const H = 300;
-  const cx = W / 2;
-  const cy = 124;
-  const max = Math.max(1, ...RANKED_SUBJECTS.map((s) => by[s]));
-  const petal = (L: number) => {
-    const w = L * 0.44;
-    return `M0 0C${f(w)} ${f(-L * 0.32)} ${f(w * 0.72)} ${f(-L * 0.95)} 0 ${f(-L)}C${f(-w * 0.72)} ${f(-L * 0.95)} ${f(-w)} ${f(-L * 0.32)} 0 0Z`;
-  };
-  const lens = RANKED_SUBJECTS.map((s) => (by[s] > 0 ? 30 + Math.sqrt(by[s] / max) * 76 : 14));
-  const stamens = Math.min(48, activeDays);
-  return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full" role="img" aria-label="과목 꽃">
-      <defs>
-        {RANKED_SUBJECTS.map((s, k) => (
-          <radialGradient key={s} id={`${id}p${k}`} cx="50%" cy="100%" r="100%" fx="50%" fy="100%">
-            <stop offset="0" stopColor={SUBJECT_COLOR[s]} stopOpacity={0.25} />
-            <stop offset="0.75" stopColor={SUBJECT_COLOR[s]} stopOpacity={0.9} />
-            <stop offset="1" stopColor={SUBJECT_COLOR[s]} stopOpacity={1} />
-          </radialGradient>
-        ))}
-      </defs>
-      {/* 줄기와 잎 */}
-      <path d={`M${cx} ${cy + 20}C${cx - 6} ${cy + 80} ${cx + 14} ${cy + 120} ${cx - 4} ${H - 6}`} fill="none" stroke="var(--live)" strokeWidth={3} strokeLinecap="round" opacity={0.7} />
-      <path d={`M${cx + 2} ${cy + 96}C${cx + 30} ${cy + 74} ${cx + 58} ${cy + 84} ${cx + 66} ${cy + 96}C${cx + 44} ${cy + 108} ${cx + 22} ${cy + 106} ${cx + 2} ${cy + 96}Z`} fill="var(--live)" opacity={0.45} />
-      <path d={`M${cx + 1} ${cy + 130}C${cx - 24} ${cy + 108} ${cx - 52} ${cy + 116} ${cx - 60} ${cy + 128}C${cx - 38} ${cy + 140} ${cx - 18} ${cy + 140} ${cx + 1} ${cy + 130}Z`} fill="var(--live)" opacity={0.35} />
-      {/* 안쪽 꽃잎 (사이사이) */}
-      {RANKED_SUBJECTS.map((s, k) => (
-        <path key={`in${s}`} d={petal((lens[k] + lens[(k + 1) % 6]) * 0.32)} transform={`translate(${cx} ${cy}) rotate(${k * 60 + 30})`} fill="var(--surface-2)" stroke="var(--line)" strokeWidth={0.5} />
-      ))}
-      {/* 과목 꽃잎 */}
-      {RANKED_SUBJECTS.map((s, k) => (
-        <g key={s} transform={`translate(${cx} ${cy}) rotate(${k * 60})`}>
-          <path d={petal(lens[k])} fill={by[s] > 0 ? `url(#${id}p${k})` : "var(--surface-2)"} stroke={by[s] > 0 ? SUBJECT_COLOR[s] : "var(--line)"} strokeWidth={0.6} strokeOpacity={0.8} />
-          {by[s] > 0 && <path d={`M0 -6L0 ${f(-lens[k] * 0.82)}`} stroke="var(--surface)" strokeWidth={0.6} opacity={0.6} />}
-        </g>
-      ))}
-      {/* 꽃잎 끝 이름 */}
-      {RANKED_SUBJECTS.map((s, k) => {
-        const a = ((k * 60 - 90) * Math.PI) / 180;
-        const L = lens[k] + 9;
-        return (
-          <text key={`t${s}`} x={f(cx + L * Math.cos(a))} y={f(cy + L * Math.sin(a) + 3)} textAnchor="middle" fontSize="8.5" fontWeight={700} fill={by[s] > 0 ? SUBJECT_COLOR[s] : "var(--faint)"}>
-            {s}
-          </text>
-        );
-      })}
-      {/* 수술 = 공부한 날 */}
-      {Array.from({ length: stamens }, (_, i) => {
-        const a = i * 2.39996; // 황금각 — 해바라기 씨처럼
-        const rr = 5 + Math.sqrt(i / Math.max(1, stamens)) * 15;
-        return <circle key={i} cx={f(cx + rr * Math.cos(a))} cy={f(cy + rr * Math.sin(a))} r={1.4} fill="var(--brand-gold)" />;
-      })}
-      <circle cx={cx} cy={cy} r={21} fill="none" stroke="var(--brand-gold)" strokeWidth={0.8} opacity={0.6} />
-      <text x={W - 8} y={H - 22} textAnchor="end" fontSize="9" fill="var(--muted)">
-        모두 {hmText(total)}
-      </text>
-      <text x={W - 8} y={H - 9} textAnchor="end" fontSize="9" fill="var(--faint)">
-        수술 {activeDays}개 = 공부한 날
-      </text>
-    </svg>
-  );
 }
 
 // ───────────────────────── 공부 도시 ─────────────────────────

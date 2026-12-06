@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * 공부 통계 본문 (숫자 10개 + 그래프 + 아트로 보기 5개 — components/stats/ArtCharts.tsx). 내 통계(app/stats)와 관리자 학생 관리(app/me/admin/students)가 같이 쓴다.
+ * 공부 통계 본문 (숫자 10개 + 그래프 + 아트로 보기 3개 — components/stats/ArtCharts.tsx). 내 통계(app/stats)와 관리자 학생 관리(app/me/admin/students)가 같이 쓴다.
  * 기록(StudySession[])만 주면 lib/stats.ts로 계산한다.
  * 기록 방식 (2026-11-22): 타이머와 직접 입력(전자기기 금지인 야자 — 끝나고 "몇 시~몇 시" 입력)이 섞이면
  *  전체/타이머/직접 입력으로 나눠 볼 수 있고, "기록 방식" 그래프가 생긴다. 집중도(앱 이탈)는 타이머 기록으로만 잰다.
@@ -11,7 +11,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { Card, Segmented } from "@/components/ui";
 import { BalanceRadar, DailyStack, Heatmap, HourClock, LengthHistogram, SourceBars, SourceRatio, SubjectDonut, WeekdayBars, WeeklyTrend } from "@/components/stats/Charts";
 import { Constellation, DayBarcode, RhythmGrid, SubjectStream } from "@/components/stats/CreativeCharts";
-import { StudyCity, StudyWave, SubjectFlower, SubjectOrbits, TreeRings } from "@/components/stats/ArtCharts";
+import { StudyCity, StudyWave, SubjectOrbits } from "@/components/stats/ArtCharts";
 import { useChartTheme } from "@/lib/chartTheme";
 import {
   WEEKDAYS,
@@ -193,12 +193,6 @@ export function StatsBody({ v }: { v: StatsViewData }) {
         <h2 className="text-[17px] font-bold">아트로 보기</h2>
         <p className="mt-0.5 text-[12px] text-muted">숫자 대신 그림으로 — 내 공부가 어떤 모양인지</p>
       </div>
-      <ChartCard title="공부 나이테" note={`가운데가 첫날, 바깥 껍질이 오늘 · 나이테가 굵을수록 그${v.n > 62 ? " 주" : "날"} 많이 했고, 색은 가장 많이 한 과목`}>
-        <TreeRings days={v.days} />
-      </ChartCard>
-      <ChartCard title="과목 꽃" note="꽃잎 하나가 과목 하나 · 길수록 많이 했어요 · 가운데 금빛 수술은 공부한 날 수">
-        <SubjectFlower by={v.by} activeDays={s.activeDays} total={s.total} />
-      </ChartCard>
       <ChartCard title="공부 도시" note={`건물 하나가 ${v.n > 31 ? "한 주" : "하루"} · 불 켜진 창문이 공부한 시간, 창문 색이 과목 · 오늘 건물엔 깜빡이는 안테나`}>
         <StudyCity days={v.days} today={v.today} />
       </ChartCard>

@@ -2740,3 +2740,51 @@ h2 {
     animation: none;
   }
 }
+
+/*
+ * 밤 풍경 (2026-12-06, components/scenes/Scenes.tsx — 통계 「오늘의 풍경」과 홈 화면 위젯 그림).
+ * 사용자: "공부 도시 같은 새벽 감성, 따뜻한 감성". 모든 테마에서 같은 밤 색. 과목 색도 여기서 밤에 어울리는 값으로 고정
+ * (위젯 그림은 이 값을 읽어 PNG로 굽는다 — lib/sceneRaster.ts).
+ */
+.night-scene {
+  --s-kor: #ff8a7a;
+  --s-eng: #3ddc84;
+  --s-math: #7c8cff;
+  --s-sci: #4cc9f0;
+  --s-soc: #ffb547;
+  --s-his: #c792ea;
+  --nt-night-1: #070b1f;
+  --nt-night-2: #262257;
+  --nt-dawn-1: #141a45;
+  --nt-dawn-2: #d9876f;
+  --nt-dusk-1: #232158;
+  --nt-dusk-2: #ef9a5b;
+  --nt-day-1: #3a5a8c;
+  --nt-day-2: #f1c79c;
+  --nt-far: #1b1d42;
+  --nt-near: #10122b;
+  --nt-ink: #080a18;
+  --nt-building: #171a36;
+  --nt-building-edge: #2a2e58;
+  --nt-window-off: #262a4f;
+  --nt-glow: #ffd27a;
+  --nt-glow-deep: #ff9f43;
+  --nt-star: #fff4d6;
+  --nt-moon: #fbefc7;
+  --nt-moon-dark: #252848;
+  --nt-text: #f6eedb;
+  --nt-muted: #a9a4c8;
+  --nt-wall: #1d1729;
+  --nt-wall-2: #2b2136;
+  --nt-wood: #5a3d2a;
+  --nt-wood-2: #3a271b;
+  --nt-curtain: #4a2f4f;
+  --nt-note: #f4dc8e;
+  --nt-note-ink: #3b2a12;
+  --nt-glass: #cfe3ff;
+  --nt-firefly: #e8ff8a;
+  --nt-train: #2c2f5c;
+  --nt-train-roof: #3b3f78;
+  --nt-smoke: #b9b3d6;
+  --nt-red: #ff5a5a;
+}

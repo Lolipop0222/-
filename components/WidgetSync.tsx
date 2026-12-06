@@ -10,7 +10,9 @@ import { loadSessionsSince } from "@/lib/study";
 import { RANKED_SUBJECTS } from "@/lib/subjects";
 import { supabase } from "@/lib/supabase";
 import { useDdays } from "@/lib/useDdays";
-import { hasWidget, pushWidget } from "@/lib/widget";
+import { hasWidget, installedScenes, pushScenes, pushWidget } from "@/lib/widget";
+import { sceneData } from "@/lib/scenes";
+import type { SceneKey } from "@/components/scenes/Scenes";
 
 /**
  * 안드로이드 홈 화면 위젯에 오늘 공부 정보를 넘긴다 (layout). APK(위젯 플러그인이 있는 앱)에서 로그인했을 때만 움직인다.
@@ -35,6 +37,7 @@ function Sync() {
   const dd = useDdays();
   const latest = useRef<() => void>(() => {});
   const daily = useRef<Daily | null>(null);
+  const sceneSig = useRef("");
 
   useEffect(() => {
     latest.current = async () => {
@@ -108,6 +111,28 @@ function Sync() {
         ...graph,
         ddays: upcoming.slice(0, 3).map((x) => ({ title: x.i.title, days: x.d })),
       });
+      // 밤 풍경 위젯: 놓인 것만, 내용(오늘·최근 14일·시각·공부 중)이 바뀌었을 때만 PNG로 굽는다
+      if (days) {
+        const keys = await installedScenes();
+        if (keys.length) {
+          const runSubj = running && !running.lecture && running.subject !== "기타" ? running.subject : null;
+          const sd = sceneData(days, dayNo, now, runSubj, streaks(days, dayNo).current);
+          const sig = JSON.stringify([keys, sd.hour, sd.running, Math.round(s.todaySec / 60), sd.days.map((x) => Math.round(x.total / 60))]);
+          if (sig !== sceneSig.current) {
+            sceneSig.current = sig;
+            const { renderScenePng } = await import("@/lib/sceneRaster");
+            const images: Record<string, string> = {};
+            for (const k of keys) {
+              try {
+                images[k] = await renderScenePng(k as SceneKey, sd);
+              } catch {
+                // 그 그림만 건너뜀
+              }
+            }
+            await pushScenes(images);
+          }
+        }
+      }
     };
   });
 

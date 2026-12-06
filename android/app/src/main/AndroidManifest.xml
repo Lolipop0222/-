@@ -102,6 +102,62 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_quick_info" />
         </receiver>
+        <!-- 밤 풍경 위젯 (2026-12-06, SceneWidget.java — 그림은 웹이 구워 넘김) -->
+        <receiver
+            android:name=".CityWidget"
+            android:exported="false"
+            android:label="@string/widget_city_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_city_info" />
+        </receiver>
+        <receiver
+            android:name=".DeskWidget"
+            android:exported="false"
+            android:label="@string/widget_desk_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_desk_info" />
+        </receiver>
+        <receiver
+            android:name=".JarsWidget"
+            android:exported="false"
+            android:label="@string/widget_jars_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_jars_info" />
+        </receiver>
+        <receiver
+            android:name=".TrainWidget"
+            android:exported="false"
+            android:label="@string/widget_train_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_train_info" />
+        </receiver>
+        <receiver
+            android:name=".MoonWidget"
+            android:exported="false"
+            android:label="@string/widget_moon_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_moon_info" />
+        </receiver>
     </application>
 
     <!-- Permissions -->

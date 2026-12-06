@@ -16,4 +16,14 @@
     <string name="widget_dday_desc">가장 가까운 시험·디데이를 크게</string>
     <string name="widget_quick_name">대품타 빠른 시작</string>
     <string name="widget_quick_desc">과목을 누르면 바로 그 과목 타이머가 시작돼요</string>
+    <string name="widget_city_name">대품타 공부 도시</string>
+    <string name="widget_city_desc">최근 14일이 건물, 공부한 만큼 창문에 불이 켜지는 강가 야경</string>
+    <string name="widget_desk_name">대품타 공부방 창가</string>
+    <string name="widget_desk_desc">공부할수록 밝아지는 스탠드와 이번 주 과목별로 쌓인 책</string>
+    <string name="widget_jars_name">대품타 반딧불 병</string>
+    <string name="widget_jars_desc">공부 20분마다 반딧불 한 마리, 최근 7일을 유리병 7개에</string>
+    <string name="widget_train_name">대품타 공부 열차</string>
+    <string name="widget_train_desc">최근 7일이 객차 7량, 공부한 날일수록 불 켜진 밤 열차</string>
+    <string name="widget_moon_name">대품타 오늘의 달</string>
+    <string name="widget_moon_desc">오늘 공부한 만큼 차오르는 달, 평균을 채우면 보름달</string>
 </resources>
