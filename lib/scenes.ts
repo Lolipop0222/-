@@ -55,3 +55,31 @@ export function clockHm(sec: number): string {
   if (m < 60) return `${m}분`;
   return `${Math.floor(m / 60)}시간${m % 60 ? ` ${m % 60}분` : ""}`;
 }
+
+/** 풍경 검토 화면의 「예시」 — 기록이 적어도 그림이 어떻게 차오르는지 보이게 (고정된 가짜 값, 저장 안 함) */
+export function sampleSceneData(now: number): SceneData {
+  const pat = [3.2, 4.1, 2.4, 0, 5.2, 3.6, 4.4, 2.8, 3.9, 1.6, 4.8, 5.6, 3.1, 2.6]; // 시간
+  const mix = [
+    [0.3, 0.2, 0.3, 0.1, 0.1, 0],
+    [0.2, 0.3, 0.2, 0, 0.2, 0.1],
+    [0.1, 0.1, 0.5, 0.1, 0.2, 0],
+  ];
+  const today = Math.floor((now + KST) / 86_400_000);
+  const days: SceneDay[] = pat.map((h, i) => {
+    const day = today - 13 + i;
+    const m = mix[i % 3];
+    return { day, label: i === 13 ? "오늘" : WEEKDAYS[weekdayOf(day)], total: h * 3600, by: m.map((x) => x * h * 3600) };
+  });
+  const week = days.slice(-7);
+  return {
+    hour: kstHour(now),
+    todaySec: days[13].total,
+    todayBy: days[13].by,
+    days,
+    weekSec: week.reduce((a, d) => a + d.total, 0),
+    weekBy: RANKED_SUBJECTS.map((_, k) => week.reduce((a, d) => a + d.by[k], 0)),
+    avg14: 3.6 * 3600,
+    streak: 9,
+    running: null,
+  };
+}

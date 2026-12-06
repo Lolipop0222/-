@@ -1,14 +1,14 @@
 /**
- * 밤 풍경 후보 12장 (2026-12-06, 사용자: "공부시간 통계 디자인 진짜 마음에 들어. 최소 10가지 창의적이고 아름다운 후보를 만들고 검토받아").
+ * 풍경 후보 10장 — 밤 8장 + 새벽 열기구·수족관 (2026-12-06, 사용자: "공부시간 통계 디자인 진짜 마음에 들어. 최소 10가지 창의적이고 아름다운 후보를 만들고 검토받아").
  * 정식 5장(Scenes.tsx)과 같은 규칙: 가로 400×190(위젯 4×2)·정사각 200×200(2×2), 색은 .night-scene의 --nt-*·--s-*만,
  * 움직임은 t(0~1, kit.tsx — 한 바퀴에 정수 번)로. 사용자가 고른 것만 남기고 나머지는 지운다.
- * 통계 화면 「새 풍경 후보」(SceneGallery)와 위젯 설정(그림 고르기)에 「후보」로 보인다.
+ * 검토 화면 /stats/scenes(SceneReview)와 위젯 설정(그림 고르기)에 「후보」로 보인다. 전광판·고래는 사용자가 빼라고 해서 지움.
  */
 
 import { useId, useMemo, type ComponentType } from "react";
 import { clockHm, type SceneData } from "@/lib/scenes";
 import { RANKED_SUBJECTS, SUBJECT_COLOR } from "@/lib/subjects";
-import { Header, SANS, Sky, TAU, f, flow, hash, outline, phaseOf, shortH, topIdx, wave } from "@/components/scenes/kit";
+import { BrightSky, Header, SANS, Sky, TAU, f, flow, hash, outline, phaseOf, shortH, topIdx, unitColors, wave } from "@/components/scenes/kit";
 
 type P = { d: SceneData; t?: number };
 const W = 400;
@@ -265,7 +265,7 @@ function Balloons({ d, t }: P) {
           <stop offset="1" stopColor="var(--nt-glass)" stopOpacity={0.18} />
         </linearGradient>
       </defs>
-      <Sky id={id} hour={d.hour} w={W} h={H} starsTo={90} t={t} />
+      <BrightSky id={id} light="dawn" w={W} h={H} sun={{ x: 40, y: ground - 30, r: 13 }} clouds={2} t={t} />
       <path d={`M0 ${ground - 18}L60 ${ground - 44}L110 ${ground - 22}L170 ${ground - 52}L240 ${ground - 20}L300 ${ground - 40}L360 ${ground - 18}L400 ${ground - 30}V${H}H0Z`} fill="var(--nt-far)" />
       <rect x={0} y={ground - 40} width={W} height={40} fill={`url(#${id}mist)`} />
       <path d={`M0 ${ground}Q100 ${ground - 8} 200 ${ground - 2}T400 ${ground - 4}V${H}H0Z`} fill="var(--nt-near)" />
@@ -435,67 +435,6 @@ function SnowVillage({ d, t }: P) {
   );
 }
 
-// ───────────────────────── 7. 별바다 고래 ─────────────────────────
-/** 고래가 지나온 물방울 = 최근 14일(크기 = 그날 공부, 색 = 많이 한 과목), 물줄기 높이 = 오늘 */
-function StarWhale({ d, t }: P) {
-  const id = useId().replace(/:/g, "");
-  const lv = todayLevel(d);
-  const days = d.days;
-  const max = Math.max(1, ...days.map((x) => x.total));
-  const wx = 300;
-  const wy = 104 + wave(t, 1) * 4;
-  const tail = wave(t, 2) * 7;
-  return (
-    <svg {...svgProps("별바다 고래")}>
-      <defs>
-        <linearGradient id={`${id}sea`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="var(--nt-sea)" stopOpacity={0} />
-          <stop offset="0.55" stopColor="var(--nt-sea)" stopOpacity={0.75} />
-          <stop offset="1" stopColor="var(--nt-sea-2)" />
-        </linearGradient>
-        <radialGradient id={`${id}bub`}>
-          <stop offset="0" stopColor="var(--nt-star)" stopOpacity={0.95} />
-          <stop offset="1" stopColor="var(--nt-star)" stopOpacity={0} />
-        </radialGradient>
-      </defs>
-      <Sky id={id} hour={d.hour} w={W} h={H} starsTo={H - 10} t={t} />
-      <rect x={0} y={0} width={W} height={H} fill={`url(#${id}sea)`} />
-      {/* 물방울 = 최근 14일 (오른쪽 고래 쪽이 오늘) */}
-      {days.map((day, i) => {
-        const p = day.total / max;
-        const x = 22 + i * 18.5;
-        const y = 120 + Math.sin(i * 0.8) * 16 + wave(t, 1, i * 0.07) * 2;
-        const k = topIdx(day.by);
-        const r = day.total > 0 ? 2.5 + 7.5 * Math.sqrt(p) : 1.4;
-        return (
-          <g key={day.day}>
-            {day.total > 0 && <circle cx={f(x)} cy={f(y)} r={f(r * 2.2)} fill={k >= 0 ? col(k) : "var(--nt-star)"} opacity={0.16} />}
-            <circle cx={f(x)} cy={f(y)} r={f(r)} fill={day.total > 0 ? (k >= 0 ? col(k) : "var(--nt-star)") : "var(--nt-window-off)"} opacity={day.total > 0 ? 0.85 : 0.6} />
-            <circle cx={f(x - r * 0.35)} cy={f(y - r * 0.35)} r={f(r * 0.3)} fill="var(--nt-star)" opacity={0.7} />
-          </g>
-        );
-      })}
-      {/* 고래 */}
-      <g transform={`translate(${wx} ${f(wy)})`}>
-        <path d={`M-58 2C-40 -26 20 -30 48 -8C60 2 54 18 30 22C0 28 -36 22 -58 2Z`} fill="var(--nt-train-roof)" />
-        <path d={`M-58 2C-30 18 10 22 44 12C34 22 8 28 -20 24C-40 20 -52 12 -58 2Z`} fill="var(--nt-glass)" opacity={0.25} />
-        <path d={`M-56 2Q-74 ${f(-6 + tail)} -84 ${f(-16 + tail)}Q-74 ${f(0 + tail * 0.6)} -84 ${f(14 + tail)}Q-72 ${f(8 + tail * 0.5)} -56 6Z`} fill="var(--nt-train-roof)" />
-        <circle cx={34} cy={-1} r={1.8} fill="var(--nt-ink)" />
-        <path d={`M-4 14Q4 26 14 20`} stroke="var(--nt-train-roof)" strokeWidth={4} fill="none" strokeLinecap="round" />
-        {/* 물줄기 = 오늘 */}
-        {d.todaySec > 0 &&
-          Array.from({ length: 7 }, (_, i) => {
-            const u = flow(t, 1, i / 7);
-            const hgt = 18 + 52 * lv;
-            const side = (i % 2 ? 1 : -1) * (3 + u * 12 * lv);
-            return <circle key={i} cx={f(18 + side)} cy={f(-24 - u * hgt + u * u * hgt * 0.5)} r={f(1.6 + (1 - u) * 1.4)} fill={`url(#${id}bub)`} opacity={f(Math.sin(Math.PI * u))} />;
-          })}
-      </g>
-      <Header x={20} y={28} title={`오늘 ${clockHm(d.todaySec)}`} sub="물방울 = 최근 14일 · 물줄기 = 오늘" running={d.running} />
-    </svg>
-  );
-}
-
 // ───────────────────────── 8. 촛불 ─────────────────────────
 /** 최근 7일 = 초 7개. 공부한 만큼 초가 녹아 짧아진다(쉰 날은 불이 꺼진 새 초). 불꽃이 흔들린다 */
 function Candles({ d, t }: P) {
@@ -572,154 +511,78 @@ function Candles({ d, t }: P) {
   );
 }
 
-// ───────────────────────── 9. 출발 전광판 ─────────────────────────
-/** 밤 기차역 전광판 — 과목이 행선지, 오늘·최근 7일 시간과 상태(공부 중·도착·대기). 글자판이 차르르 넘어간다 */
-function DepartureBoard({ d, t }: P) {
+// ───────────────────────── 수족관 (공부 20분마다 물고기 한 마리) ─────────────────────────
+/** 최근 7일 공부 20분마다 물고기가 한 마리씩 태어난다 (색 = 과목). 오늘 태어난 물고기는 반짝인다. 햇살이 비치는 낮 수족관 */
+function FishTank({ d, t }: P) {
   const id = useId().replace(/:/g, "");
-  const rows = RANKED_SUBJECTS.map((s, k) => ({ s, k, today: d.todayBy[k], week: d.weekBy[k] }));
-  const x0 = 20;
-  const y0 = 50;
-  const rh = 19;
-  const step = Math.floor(flow(t, 1) * 16);
-  const cell = (x: number, y: number, w: number, text: string, color: string, flipping: boolean, key: string) => (
-    <g key={key}>
-      <rect x={x} y={y} width={w} height={15} rx={1.5} fill="var(--nt-flap)" />
-      <path d={`M${x} ${y + 7.5}H${x + w}`} stroke="var(--nt-board)" strokeWidth={0.8} />
-      <text x={x + w / 2} y={y + 11} textAnchor="middle" fontSize="9" fontWeight={700} fill={color}>
-        {text}
-      </text>
-      {/* 넘어가는 중인 글자판: 위 반쪽이 접혀 내려온다 */}
-      {flipping && <rect x={x} y={y} width={w} height={7.5} rx={1.5} fill="var(--nt-flap)" opacity={0.92} />}
-    </g>
+  const n = Math.min(48, Math.round(d.weekSec / 1200));
+  const todayN = Math.min(n, Math.round(d.todaySec / 1200));
+  const colors = useMemo(() => unitColors(d.weekBy, n, col), [d.weekBy, n]);
+  const fish = useMemo(
+    () =>
+      colors.map((c, i) => {
+        const x = 28 + hash(i * 3.71 + 1) * 340;
+        const top = x < 200 ? 70 : 34;
+        return { c, x, y: top + hash(i * 5.13 + 2) * (148 - top), s: 0.8 + hash(i * 2.2) * 0.55, a: 8 + hash(i * 9.1) * 14, ph: hash(i * 4.4), k: 1 + (i % 5 === 0 ? 1 : 0) };
+      }),
+    [colors],
   );
+  const bubbles = useMemo(() => Array.from({ length: 12 }, (_, i) => ({ x: 300 + hash(i * 3.3) * 50, r: 0.8 + hash(i * 1.1) * 1.8, ph: hash(i * 7.9) })), []);
   return (
-    <svg {...svgProps("출발 전광판")}>
-      <defs>
-        <linearGradient id={`${id}lamp`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="var(--nt-glow)" stopOpacity={0.18} />
-          <stop offset="1" stopColor="var(--nt-glow)" stopOpacity={0} />
-        </linearGradient>
-      </defs>
-      <rect x={0} y={0} width={W} height={H} fill="var(--nt-ink)" />
-      <rect x={0} y={0} width={W} height={H} fill={`url(#${id}lamp)`} />
-      {/* 천장 조명 */}
-      {[60, 200, 340].map((x, i) => (
-        <g key={x}>
-          <path d={`M${x} 0V8`} stroke="var(--nt-building-edge)" strokeWidth={1} />
-          <rect x={x - 16} y={8} width={32} height={3} rx={1.5} fill="var(--nt-glow)" opacity={f(0.75 + 0.2 * wave(t, 1, i * 0.33))} />
-        </g>
-      ))}
-      <rect x={10} y={20} width={W - 20} height={162} rx={6} fill="var(--nt-board)" stroke="var(--nt-building-edge)" strokeWidth={1.2} />
-      <text x={x0} y={38} fontSize="10" fontWeight={800} fill="var(--nt-glow)" letterSpacing="1">
-        DEPARTURES · 대품타역
-      </text>
-      <text x={W - 20} y={38} textAnchor="end" fontSize="9" fontWeight={700} fill="var(--nt-text)">
-        오늘 {clockHm(d.todaySec)}
-      </text>
-      {[
-        ["행선지", x0 + 4],
-        ["오늘", 150],
-        ["최근 7일", 222],
-        ["상태", 316],
-      ].map(([l, x]) => (
-        <text key={l as string} x={x as number} y={y0 - 2} fontSize="6.5" fill="var(--nt-muted)">
-          {l}
-        </text>
-      ))}
-      {rows.map((r, i) => {
-        const y = y0 + 2 + i * rh;
-        const running = d.running === r.s;
-        const status = running ? "공부 중" : r.today > 0 ? "도착" : r.week > 0 ? "대기" : "운휴";
-        const stColor = running ? "var(--s-eng)" : r.today > 0 ? "var(--nt-glow)" : "var(--nt-muted)";
-        // 줄마다 한 바퀴에 한 번, 순서대로 글자판이 넘어간다
-        const flip = t !== undefined && step === (i * 2 + 3) % 16;
-        const flip2 = t !== undefined && step === (i * 2 + 4) % 16;
-        return (
-          <g key={r.s}>
-            <rect x={x0} y={y + 3} width={4} height={9} rx={1} fill={SUBJECT_COLOR[r.s]} />
-            {cell(x0 + 8, y, 100, r.s, "var(--nt-text)", flip, "n")}
-            {cell(300, y, 80, status, stColor, flip2, "s")}
-            {cell(146, y, 60, r.today > 0 ? clockHm(r.today) : "—", "var(--nt-text)", false, "t")}
-            {cell(218, y, 70, r.week > 0 ? clockHm(r.week) : "—", "var(--nt-text)", false, "w")}
-            {running && <circle cx={372} cy={y + 7.5} r={2} fill="var(--s-eng)" opacity={f(0.4 + 0.6 * Math.abs(wave(t, 2)))} />}
-          </g>
-        );
-      })}
-    </svg>
-  );
-}
-
-// ───────────────────────── 10. 해파리 수족관 ─────────────────────────
-/** 최근 7일 과목 = 해파리(크기 = 그 과목 시간). 갓이 오므렸다 펴지며 헤엄치고, 물빛이 일렁인다 */
-function Jellyfish({ d, t }: P) {
-  const id = useId().replace(/:/g, "");
-  const list = RANKED_SUBJECTS.map((s, k) => ({ s, k, v: d.weekBy[k] })).filter((x) => x.v > 0);
-  const max = Math.max(1, ...list.map((x) => x.v));
-  const bubbles = useMemo(() => Array.from({ length: 14 }, (_, i) => ({ x: hash(i * 3.3) * W, r: 0.8 + hash(i * 1.1) * 1.8, ph: hash(i * 7.9) })), []);
-  return (
-    <svg {...svgProps("해파리 수족관")}>
+    <svg {...svgProps("수족관")}>
       <defs>
         <linearGradient id={`${id}water`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="var(--nt-sea-2)" />
-          <stop offset="1" stopColor="var(--nt-ink)" />
+          <stop offset="0" stopColor="var(--dy-water)" />
+          <stop offset="1" stopColor="var(--dy-water-2)" />
         </linearGradient>
         <linearGradient id={`${id}ray`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="var(--nt-glass)" stopOpacity={0.16} />
-          <stop offset="1" stopColor="var(--nt-glass)" stopOpacity={0} />
+          <stop offset="0" stopColor="var(--dy-cloud)" stopOpacity={0.35} />
+          <stop offset="1" stopColor="var(--dy-cloud)" stopOpacity={0} />
         </linearGradient>
-        {list.map((o) => (
-          <radialGradient key={o.s} id={`${id}j${o.k}`} cx="0.5" cy="0.35" r="0.7">
-            <stop offset="0" stopColor="var(--nt-star)" stopOpacity={0.9} />
-            <stop offset="0.45" stopColor={SUBJECT_COLOR[o.s]} stopOpacity={0.75} />
-            <stop offset="1" stopColor={SUBJECT_COLOR[o.s]} stopOpacity={0.15} />
-          </radialGradient>
-        ))}
       </defs>
       <rect x={0} y={0} width={W} height={H} fill={`url(#${id}water)`} />
-      {[60, 150, 250, 330].map((x, i) => (
-        <polygon key={x} points={`${x - 14},0 ${x + 14},0 ${x + 50 + i * 6},${H} ${x + 10},${H}`} fill={`url(#${id}ray)`} opacity={f(0.6 + 0.4 * wave(t, 1, i * 0.27))} />
+      {[50, 140, 240, 330].map((x, i) => (
+        <polygon key={x} points={`${x - 12},0 ${x + 12},0 ${x + 46 + i * 5},${H} ${x + 6},${H}`} fill={`url(#${id}ray)`} opacity={f(0.55 + 0.45 * wave(t, 1, i * 0.27))} />
       ))}
-      {/* 모래와 수초 */}
-      <path d={`M0 ${H - 12}Q100 ${H - 20} 200 ${H - 14}T400 ${H - 16}V${H}H0Z`} fill="var(--nt-wood-2)" opacity={0.8} />
-      {[24, 34, 372, 382, 160].map((x, i) => (
-        <path key={x} d={`M${x} ${H - 12}Q${f(x - 6 + wave(t, 1, i * 0.2) * 4)} ${H - 34} ${f(x + wave(t, 1, i * 0.2 + 0.2) * 5)} ${H - 52 + i * 3}`} stroke="var(--s-eng)" strokeOpacity={0.45} strokeWidth={2.4} fill="none" strokeLinecap="round" />
+      {/* 수면 일렁임 */}
+      <path d={`M0 6${Array.from({ length: 21 }, (_, i) => `L${i * 20} ${f(6 + Math.sin(i * 1.3) * 1.5 + wave(t, 1, i * 0.05) * 1.5)}`).join("")}L400 0L0 0Z`} fill="var(--dy-cloud)" opacity={0.35} />
+      {/* 모래·수초·산호 */}
+      <path d={`M0 ${H - 16}Q100 ${H - 26} 200 ${H - 18}T400 ${H - 20}V${H}H0Z`} fill="var(--dy-sand)" />
+      {[20, 32, 44, 360, 374, 150].map((x, i) => (
+        <path key={x} d={`M${x} ${H - 16}Q${f(x - 8 + wave(t, 1, i * 0.2) * 5)} ${H - 42} ${f(x + wave(t, 1, i * 0.2 + 0.2) * 6)} ${H - 62 + i * 4}`} stroke="var(--dy-leaf)" strokeWidth={3} fill="none" strokeLinecap="round" />
       ))}
+      <path d={`M250 ${H - 18}c-2 -10 -10 -12 -8 -20M250 ${H - 18}c0 -12 4 -16 2 -26M250 ${H - 18}c4 -8 12 -10 12 -18`} stroke="var(--dy-pink-2)" strokeWidth={3.2} fill="none" strokeLinecap="round" />
+      <ellipse cx={92} cy={H - 15} rx={8} ry={4} fill="var(--dy-muted)" opacity={0.5} />
+      <ellipse cx={210} cy={H - 16} rx={5} ry={3} fill="var(--dy-muted)" opacity={0.4} />
       {/* 거품 */}
       {bubbles.map((b, i) => {
         const u = flow(t, 1, b.ph);
-        return <circle key={i} cx={f(b.x + wave(t, 2, b.ph) * 3)} cy={f(H - 14 - u * (H - 20))} r={f(b.r)} fill="none" stroke="var(--nt-glass)" strokeOpacity={f(0.5 * Math.sin(Math.PI * u))} strokeWidth={0.7} />;
+        return <circle key={i} cx={f(b.x + wave(t, 2, b.ph) * 3)} cy={f(H - 18 - u * (H - 24))} r={f(b.r)} fill="none" stroke="var(--dy-cloud)" strokeOpacity={f(0.8 * Math.sin(Math.PI * u))} strokeWidth={0.8} />;
       })}
-      {list.length === 0 && (
-        <text x={W / 2} y={110} textAnchor="middle" fontSize="9" fill="var(--nt-muted)">
-          공부를 시작하면 해파리가 태어나요
+      {n === 0 && (
+        <text x={W / 2} y={110} textAnchor="middle" fontSize="9" fill="var(--dy-cloud)">
+          공부 20분마다 물고기가 한 마리씩 태어나요
         </text>
       )}
-      {list.map((o, i) => {
-        const n = list.length;
-        const cx = 84 + (n === 1 ? 130 : (i * 270) / (n - 1));
-        const r = 9 + 17 * Math.sqrt(o.v / max);
-        const pulse = wave(t, 1, i * 0.19);
-        const cy = Math.max(r + 80, 92 + (i % 2 ? 18 : -10)) - pulse * 5;
-        const sx = 1 + 0.07 * pulse;
-        const sy = 1 - 0.1 * pulse;
+      {/* 물고기 — 이리저리 헤엄치다 방향을 바꾼다 */}
+      {fish.map((fi, i) => {
+        const x = fi.x + fi.a * wave(t, fi.k, fi.ph);
+        const y = fi.y + 2 * wave(t, 2, fi.ph + 0.3);
+        const right = t === undefined ? hash(i) > 0.5 : Math.cos(TAU * (t * fi.k + fi.ph)) > 0;
+        const born = i >= n - todayN;
+        const sw = wave(t, 4, fi.ph) * 2;
         return (
-          <g key={o.s}>
-            <circle cx={f(cx)} cy={f(cy)} r={f(r * 1.9)} fill={SUBJECT_COLOR[o.s]} opacity={0.08} />
-            {Array.from({ length: 5 }, (_, j) => {
-              const tx = cx - r * 0.6 + (j * r * 1.2) / 4;
-              const sw = wave(t, 1, i * 0.19 + j * 0.13) * 4;
-              return <path key={j} d={`M${f(tx)} ${f(cy + r * 0.25)}q${f(sw)} ${f(r * 0.6)} 0 ${f(r * 1.1)}t${f(-sw)} ${f(r * 0.9)}`} stroke={SUBJECT_COLOR[o.s]} strokeOpacity={0.55} strokeWidth={1} fill="none" />;
-            })}
-            <g transform={`translate(${f(cx)} ${f(cy)}) scale(${f(sx)} ${f(sy)})`}>
-              <path d={`M${f(-r)} ${f(r * 0.3)}C${f(-r)} ${f(-r * 1.1)} ${f(r)} ${f(-r * 1.1)} ${f(r)} ${f(r * 0.3)}Q${f(r * 0.5)} ${f(r * 0.12)} 0 ${f(r * 0.32)}Q${f(-r * 0.5)} ${f(r * 0.12)} ${f(-r)} ${f(r * 0.3)}Z`} fill={`url(#${id}j${o.k})`} />
-            </g>
-            <text x={f(cx)} y={f(cy - r - 6)} textAnchor="middle" fontSize="7.5" fontWeight={700} fill="var(--nt-text)" {...outline} strokeWidth={2}>
-              {o.s} {shortH(o.v)}
-            </text>
+          <g key={i} transform={`translate(${f(x)} ${f(y)}) scale(${f(right ? fi.s : -fi.s)} ${f(fi.s)})`}>
+            {born && <circle cx={0} cy={0} r={9} fill="var(--dy-cloud)" opacity={f(0.25 + 0.2 * wave(t, 2, fi.ph))} />}
+            <path d={`M-6 0L${f(-11)} ${f(-4 + sw)}L${f(-11)} ${f(4 + sw)}Z`} fill={fi.c} />
+            <ellipse cx={0} cy={0} rx={7} ry={4} fill={fi.c} />
+            <path d="M-1 -3.6Q2 -6 4 -3.4" fill={fi.c} />
+            <circle cx={3.6} cy={-0.8} r={1.1} fill="var(--dy-cloud)" />
+            <circle cx={3.9} cy={-0.8} r={0.55} fill="var(--dy-ink)" />
           </g>
         );
       })}
-      <Header x={20} y={28} title="해파리 수족관" sub={`최근 7일 ${clockHm(d.weekSec)} · 크기 = 과목별 시간`} running={d.running} />
+      <Header x={20} y={28} title={`물고기 ${n}마리`} sub={`최근 7일 · 20분마다 한 마리${todayN > 0 ? ` (오늘 ${todayN}마리 반짝)` : ""}`} running={d.running} tone="day" />
     </svg>
   );
 }
@@ -853,17 +716,19 @@ function SnowGlobe({ d, t }: P) {
   );
 }
 
-export const CANDIDATES: { key: string; title: string; note: string; wide: boolean; path: string; C: ComponentType<{ d: SceneData; t?: number }> }[] = [
-  { key: "lighthouse", title: "등대와 밤바다", note: "빛줄기가 닿는 거리 = 오늘, 배 7척의 불빛 = 최근 7일", wide: true, path: "/stats", C: Lighthouse },
-  { key: "lanterns", title: "풍등 축제", note: "최근 14일이 풍등 14개 — 많이 한 날일수록 높이 날아요 (위 띠 = 많이 한 과목)", wide: true, path: "/stats", C: SkyLanterns },
-  { key: "campfire", title: "모닥불 캠핑", note: "오늘 공부할수록 불이 커지고, 연속으로 공부한 날만큼 장작이 쌓여요", wide: true, path: "/timer", C: Campfire },
-  { key: "balloons", title: "새벽 열기구", note: "과목마다 열기구 하나 — 최근 7일 많이 한 과목일수록 높이 떠요. 공부 중인 과목은 버너에 불", wide: true, path: "/stats", C: Balloons },
-  { key: "aurora", title: "오로라", note: "최근 7일 과목이 오로라 띠가 돼요 (굵을수록 많이). 오두막 창은 오늘만큼 밝아요", wide: true, path: "/stats", C: Aurora },
-  { key: "snow", title: "눈 오는 마을", note: "최근 7일이 집 7채 — 공부한 만큼 창에 불이 켜지고 굴뚝에 연기가 나요", wide: true, path: "/stats", C: SnowVillage },
-  { key: "whale", title: "별바다 고래", note: "고래가 지나온 물방울 = 최근 14일 (크기 = 공부, 색 = 많이 한 과목), 물줄기 = 오늘", wide: true, path: "/stats", C: StarWhale },
-  { key: "candles", title: "촛불", note: "최근 7일이 초 7개 — 공부한 만큼 초가 녹아 짧아져요. 쉰 날은 불이 꺼진 새 초", wide: true, path: "/stats", C: Candles },
-  { key: "board", title: "출발 전광판", note: "밤 기차역 전광판 — 과목이 행선지, 오늘·최근 7일 시간과 상태(공부 중·도착·대기)", wide: true, path: "/timer", C: DepartureBoard },
-  { key: "jelly", title: "해파리 수족관", note: "최근 7일 과목이 해파리가 돼요 (클수록 많이). 갓을 오므렸다 펴며 헤엄쳐요", wide: true, path: "/stats", C: Jellyfish },
-  { key: "hourglass", title: "모래시계", note: "오늘 목표(최근 평균)를 모래시계에 — 공부한 만큼 모래가 아래로, 공부 중이면 흘러요", wide: false, path: "/timer", C: Hourglass },
-  { key: "globe", title: "스노우볼", note: "유리구슬 속 작은 집 — 오늘 공부할수록 창이 밝아지고, 받침에 연속 일수", wide: false, path: "/timer", C: SnowGlobe },
+/** mood = 그림의 시간대 (검토 화면에서 묶어 보여 줌). night = 지금 시각 따라 하늘이 바뀌는 밤 풍경 */
+export type Mood = "dawn" | "day" | "dusk" | "night";
+export type CandidateDef = { key: string; title: string; note: string; wide: boolean; path: string; mood: Mood; C: ComponentType<{ d: SceneData; t?: number }> };
+
+export const CANDIDATES: CandidateDef[] = [
+  { key: "lighthouse", title: "등대와 밤바다", note: "빛줄기가 닿는 거리 = 오늘, 배 7척의 불빛 = 최근 7일", wide: true, path: "/stats", mood: "night", C: Lighthouse },
+  { key: "lanterns", title: "풍등 축제", note: "최근 14일이 풍등 14개 — 많이 한 날일수록 높이 날아요 (위 띠 = 많이 한 과목)", wide: true, path: "/stats", mood: "night", C: SkyLanterns },
+  { key: "campfire", title: "모닥불 캠핑", note: "오늘 공부할수록 불이 커지고, 연속으로 공부한 날만큼 장작이 쌓여요", wide: true, path: "/timer", mood: "night", C: Campfire },
+  { key: "balloons", title: "새벽 열기구", note: "과목마다 열기구 하나 — 최근 7일 많이 한 과목일수록 높이 떠요. 공부 중인 과목은 버너에 불", wide: true, path: "/stats", mood: "dawn", C: Balloons },
+  { key: "aurora", title: "오로라", note: "최근 7일 과목이 오로라 띠가 돼요 (굵을수록 많이). 오두막 창은 오늘만큼 밝아요", wide: true, path: "/stats", mood: "night", C: Aurora },
+  { key: "snow", title: "눈 오는 마을", note: "최근 7일이 집 7채 — 공부한 만큼 창에 불이 켜지고 굴뚝에 연기가 나요", wide: true, path: "/stats", mood: "night", C: SnowVillage },
+  { key: "candles", title: "촛불", note: "최근 7일이 초 7개 — 공부한 만큼 초가 녹아 짧아져요. 쉰 날은 불이 꺼진 새 초", wide: true, path: "/stats", mood: "night", C: Candles },
+  { key: "fish", title: "수족관", note: "최근 7일 공부 20분마다 물고기가 한 마리씩 태어나요 (색 = 과목). 오늘 태어난 물고기는 반짝", wide: true, path: "/stats", mood: "day", C: FishTank },
+  { key: "hourglass", title: "모래시계", note: "오늘 목표(최근 평균)를 모래시계에 — 공부한 만큼 모래가 아래로, 공부 중이면 흘러요", wide: false, path: "/timer", mood: "night", C: Hourglass },
+  { key: "globe", title: "스노우볼", note: "유리구슬 속 작은 집 — 오늘 공부할수록 창이 밝아지고, 받침에 연속 일수", wide: false, path: "/timer", mood: "night", C: SnowGlobe },
 ];

@@ -78,19 +78,24 @@ export function Sky({ id, hour, w, h, moon, starsTo, t }: { id: string; hour: nu
 /** 글자 뒤에 어두운 테두리 — 어떤 하늘 위에서도 읽히게 */
 export const outline = { stroke: "var(--nt-ink)", strokeWidth: 3, strokeLinejoin: "round" as const, paintOrder: "stroke" as const, strokeOpacity: 0.55 };
 
-export function Header({ x, y, title, sub, running, anchor }: { x: number; y: number; title: string; sub: string; running?: string | null; anchor?: "end" }) {
+/** 밝은 하늘 위 글자 — 짙은 글자에 흰 테두리 */
+export const outlineDay = { stroke: "var(--dy-outline)", strokeWidth: 3, strokeLinejoin: "round" as const, paintOrder: "stroke" as const, strokeOpacity: 0.8 };
+
+export function Header({ x, y, title, sub, running, anchor, tone }: { x: number; y: number; title: string; sub: string; running?: string | null; anchor?: "end"; tone?: "day" }) {
+  const day = tone === "day";
+  const o = day ? outlineDay : outline;
   return (
     <g textAnchor={anchor}>
-      <text x={x} y={y} fontSize="15" fontWeight={800} fill="var(--nt-text)" {...outline}>
+      <text x={x} y={y} fontSize="15" fontWeight={800} fill={day ? "var(--dy-ink)" : "var(--nt-text)"} {...o}>
         {title}
       </text>
-      <text x={x} y={y + 14} fontSize="8.5" fill="var(--nt-muted)" {...outline} strokeWidth={2.4}>
+      <text x={x} y={y + 14} fontSize="8.5" fill={day ? "var(--dy-muted)" : "var(--nt-muted)"} {...o} strokeWidth={2.4}>
         {sub}
       </text>
       {running && (
         <g>
           <circle cx={anchor === "end" ? x - 3 : x + 3} cy={y + 25} r={2.6} fill="var(--s-eng)" />
-          <text x={anchor === "end" ? x - 9 : x + 9} y={y + 28} fontSize="8.5" fontWeight={700} fill="var(--nt-glow)" {...outline} strokeWidth={2.4}>
+          <text x={anchor === "end" ? x - 9 : x + 9} y={y + 28} fontSize="8.5" fontWeight={700} fill={day ? "var(--dy-ink)" : "var(--nt-glow)"} {...o} strokeWidth={2.4}>
             {running} 공부 중
           </text>
         </g>
@@ -98,3 +103,87 @@ export function Header({ x, y, title, sub, running, anchor }: { x: number; y: nu
     </g>
   );
 }
+
+// ───────────────────────── 새벽·낮·노을 풍경 공통 (Bright*.tsx) ─────────────────────────
+
+export type Light = "dawn" | "day" | "dusk";
+
+/** 밝은 하늘: 낮(파랑), 새벽(보라 → 복숭아), 노을(보라 → 주홍 → 금빛) + 해 + 흘러가는 구름 */
+export function BrightSky({ id, light, w, h, sun, clouds = 3, t }: { id: string; light: Light; w: number; h: number; sun?: { x: number; y: number; r: number }; clouds?: number; t?: number }) {
+  const stops = light === "day" ? ["--dy-sky-1", "--dy-sky-2", "--dy-sky-2"] : light === "dawn" ? ["--dy-dawn-1", "--dy-dawn-2", "--dy-dawn-3"] : ["--dy-dusk-1", "--dy-dusk-2", "--dy-dusk-3"];
+  return (
+    <>
+      <defs>
+        <linearGradient id={`${id}bsky`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor={`var(${stops[0]})`} />
+          <stop offset="0.6" stopColor={`var(${stops[1]})`} />
+          <stop offset="1" stopColor={`var(${stops[2]})`} />
+        </linearGradient>
+        <radialGradient id={`${id}bsun`}>
+          <stop offset="0.3" stopColor={light === "dusk" ? "var(--dy-sun-2)" : "var(--dy-sun)"} stopOpacity={0.55} />
+          <stop offset="1" stopColor={light === "dusk" ? "var(--dy-sun-2)" : "var(--dy-sun)"} stopOpacity={0} />
+        </radialGradient>
+      </defs>
+      <rect x={0} y={0} width={w} height={h} fill={`url(#${id}bsky)`} />
+      {light === "dawn" &&
+        Array.from({ length: 10 }, (_, i) => <circle key={i} cx={f(10 + hash(i * 3.1) * (w - 20))} cy={f(4 + hash(i * 7.3) * 34)} r={0.7} fill="var(--nt-star)" opacity={f(0.35 + 0.3 * wave(t, 1, hash(i)))} />)}
+      {sun && (
+        <g>
+          <circle cx={sun.x} cy={sun.y} r={f(sun.r * (3.2 + 0.15 * wave(t, 1)))} fill={`url(#${id}bsun)`} />
+          <circle cx={sun.x} cy={sun.y} r={sun.r} fill={light === "dusk" ? "var(--dy-sun-2)" : "var(--dy-sun)"} />
+        </g>
+      )}
+      {Array.from({ length: clouds }, (_, i) => (
+        <Cloud key={i} x={f(30 + i * (w / Math.max(1, clouds)) + hash(i * 5.5) * 40 + wave(t, 1, i * 0.3) * 6)} y={f(18 + hash(i * 2.9) * 34)} s={0.7 + hash(i * 1.3) * 0.6} op={light === "day" ? 0.95 : 0.55} />
+      ))}
+    </>
+  );
+}
+
+export function Cloud({ x, y, s, op = 0.95 }: { x: number; y: number; s: number; op?: number }) {
+  return (
+    <g transform={`translate(${x} ${y}) scale(${f(s)})`} fill="var(--dy-cloud)" opacity={op}>
+      <ellipse cx={0} cy={6} rx={22} ry={7} />
+      <circle cx={-8} cy={2} r={8} />
+      <circle cx={5} cy={-1} r={10} />
+      <circle cx={15} cy={4} r={6} />
+    </g>
+  );
+}
+
+/** n개를 과목 비율대로 나눈 색 목록 (가장 큰 나머지 방식) — 반딧불·물고기·사과처럼 "20분마다 하나" 그릴 때 */
+export function unitColors(by: number[], n: number, color: (k: number) => string): string[] {
+  const total = by.reduce((a, b) => a + b, 0);
+  if (n <= 0 || total <= 0) return [];
+  const parts = by.map((v) => (v / total) * n);
+  const base = parts.map(Math.floor);
+  const rest = parts.map((p, k) => ({ k, r: p - base[k] })).sort((a, b) => b.r - a.r);
+  for (let j = 0, left = n - base.reduce((a, b) => a + b, 0); j < rest.length && left > 0; j++, left--) base[rest[j].k]++;
+  const out: string[] = [];
+  base.forEach((c, k) => {
+    for (let j = 0; j < c; j++) out.push(color(k));
+  });
+  // 섞어서 늘어놓는다 (같은 색끼리 뭉치지 않게, 고정 순서)
+  return out.map((c, i) => ({ c, o: hash(i * 7.77 + n) })).sort((a, b) => a.o - b.o).map((x) => x.c);
+}
+
+// ───────────────────────── 장면 공통 상수 (Bright*.tsx) ─────────────────────────
+
+/** 가로 4×2 위젯 그림 크기와 정사각 2×2 크기 */
+export const SW = 400;
+export const SH = 190;
+export const SQ = 200;
+/** 과목 순서(국영수사과역) k번째 색 */
+export const subjColor = (k: number) => `var(--s-${["kor", "eng", "math", "soc", "sci", "his"][k]})`;
+/** 오늘 정도 (0~1): 공부 중이면 1, 아니면 오늘 ÷ max(최근 평균, 2시간) */
+export const todayLevel = (d: { running: unknown; todaySec: number; avg14: number }) => (d.running ? 1 : Math.min(1, d.todaySec / Math.max(d.avg14, 7200)));
+export const svgAttrs = (label: string, w = SW, h = SH) => ({
+  xmlns: "http://www.w3.org/2000/svg",
+  viewBox: `0 0 ${w} ${h}`,
+  className: "block h-auto w-full",
+  fontFamily: SANS,
+  role: "img",
+  "aria-label": label,
+});
+/** 오늘 ÷ max(최근 평균, 2시간) (0~1) — "몇 %"로 보여 주는 그림용. 공부 중이어도 올려 주지 않는다 */
+export const todayRatio = (d: { todaySec: number; avg14: number }) => Math.min(1, d.todaySec / Math.max(d.avg14, 7200));

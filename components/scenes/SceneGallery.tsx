@@ -1,10 +1,12 @@
 "use client";
 
+import Link from "next/link";
+import { ChevronRight } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useStudy } from "@/components/StudyProvider";
 import { SCENES } from "@/components/scenes/Scenes";
 import AnimatedScene from "@/components/scenes/AnimatedScene";
-import { CANDIDATES } from "@/components/scenes/Candidates";
+import { CANDIDATE_SCENES } from "@/components/scenes/registry";
 import { sceneData } from "@/lib/scenes";
 import { dailySeries, streaks, toRecords } from "@/lib/stats";
 import type { StudySession } from "@/lib/study";
@@ -66,38 +68,18 @@ export default function SceneGallery({ sessions, today }: { sessions: StudySessi
           <p className="mt-1 text-faint">앱을 열어 둘 때마다 새로 그려지고, 위젯을 길게 눌러 「설정」에서 어떤 그림을 띄울지 골라요.</p>
         </div>
       </div>
-      <div className="px-1 pt-4">
-        <h2 className="text-[17px] font-bold">새 풍경 후보</h2>
-        <p className="mt-0.5 text-[12px] text-muted">검토 중인 그림 {CANDIDATES.length}장 — 마음에 드는 것만 남길 거예요. 위젯에서도 미리 띄워 볼 수 있어요.</p>
-      </div>
-      {CANDIDATES.filter((c) => c.wide).map((c, i) => (
-        <figure key={c.key} className="night-scene">
-          <div className="overflow-hidden rounded-[22px] border border-line">
-            <AnimatedScene C={c.C} d={data} />
-          </div>
-          <figcaption className="mt-1.5 px-1 text-[12px] leading-snug text-muted">
-            <b className="font-semibold text-text">
-              후보 {i + 1}. {c.title}
-            </b>{" "}
-            · {c.note}
-          </figcaption>
-        </figure>
-      ))}
-      <div className="grid grid-cols-2 gap-3">
-        {CANDIDATES.filter((c) => !c.wide).map((c, i) => (
-          <figure key={c.key} className="night-scene">
-            <div className="overflow-hidden rounded-[22px] border border-line">
-              <AnimatedScene C={c.C} d={data} />
-            </div>
-            <figcaption className="mt-1.5 px-1 text-[12px] leading-snug text-muted">
-              <b className="font-semibold text-text">
-                후보 {CANDIDATES.filter((x) => x.wide).length + i + 1}. {c.title}
-              </b>{" "}
-              · {c.note}
-            </figcaption>
-          </figure>
-        ))}
-      </div>
+      <Link href="/stats/scenes" className="flex items-center gap-3 rounded-[22px] border border-line bg-surface px-4 py-3.5 active:bg-surface-2">
+        <span className="night-scene flex -space-x-1.5" aria-hidden>
+          {["var(--dy-dawn-2)", "var(--dy-sky-1)", "var(--dy-dusk-2)", "var(--nt-night-2)"].map((c) => (
+            <span key={c} className="size-5 rounded-full border-2 border-surface" style={{ background: c }} />
+          ))}
+        </span>
+        <span className="min-w-0 flex-1">
+          <b className="block text-[14px] font-semibold">새 풍경 후보 {CANDIDATE_SCENES.length}장 보기</b>
+          <span className="block truncate text-[12px] text-muted">새벽·낮·노을·밤 — 마음에 드는 걸 골라 주세요</span>
+        </span>
+        <ChevronRight size={18} className="shrink-0 text-faint" />
+      </Link>
     </section>
   );
 }
