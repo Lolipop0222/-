@@ -24,7 +24,8 @@ export type Task = {
 export type TaskExtra = { detail?: string | null; lecture?: boolean; courseId?: string | null };
 export type TaskPatch = Partial<Pick<Task, "title" | "subject" | "done" | "detail" | "lecture" | "course_id">>;
 
-export type Routine = { id: string; title: string; subject: Subject | null; weekdays: number[]; active: boolean };
+/** course_id = 인강 커리 (12-lectures.sql) — 달면 이 루틴이 만드는 과제에 커리가 붙는다 */
+export type Routine = { id: string; title: string; subject: Subject | null; weekdays: number[]; active: boolean; course_id?: string | null };
 export type PlannerDay = { comment: string; memo: string };
 
 // 06-subjects 조각 전 DB에는 detail·lecture 열이 없다 → 없으면 예전 열로 다시
@@ -124,22 +125,31 @@ export async function saveDay(date: string, patch: Partial<PlannerDay>): Promise
 
 // ── 데일리 루틴 ──
 
+const ROUTINE_COLS: string = "id, title, subject, weekdays, active";
+const ROUTINE_COLS_COURSE: string = "id, title, subject, weekdays, active, course_id";
+const normalizeRoutine = (r: Routine): Routine => ({ ...r, subject: normalizeSubject(r.subject), course_id: r.course_id ?? null });
+
 export async function listRoutines(): Promise<Routine[]> {
-  const { data, error } = await supabase().from("routines").select("id, title, subject, weekdays, active").order("created_at");
-  if (error) throw error;
-  return data as Routine[];
+  const sb = supabase();
+  let res = await sb.from("routines").select(ROUTINE_COLS_COURSE).order("created_at");
+  // 12를 실행하기 전 DB: 커리 열 없이
+  if (isMissingColumn(res.error)) res = await sb.from("routines").select(ROUTINE_COLS).order("created_at");
+  if (res.error) throw res.error;
+  return (res.data as unknown as Routine[]).map(normalizeRoutine);
 }
 
-export async function addRoutine(title: string, subject: Subject | null, weekdays: number[]): Promise<Routine> {
-  const { data, error } = await supabase()
-    .from("routines")
-    .insert({ title: title.trim(), subject, weekdays })
-    .select("id, title, subject, weekdays, active")
-    .single();
-  if (error) throw error;
-  return data as Routine;
+export async function addRoutine(title: string, subject: Subject | null, weekdays: number[], courseId: string | null = null): Promise<Routine> {
+  const sb = supabase();
+  const row = { title: title.trim(), subject, weekdays };
+  let res = courseId
+    ? await sb.from("routines").insert({ ...row, course_id: courseId }).select(ROUTINE_COLS_COURSE).single()
+    : await sb.from("routines").insert(row).select(ROUTINE_COLS).single();
+  if (courseId && isMissingColumn(res.error)) res = await sb.from("routines").insert(row).select(ROUTINE_COLS).single();
+  if (res.error) throw res.error;
+  return normalizeRoutine(res.data as unknown as Routine);
 }
 
+/** 커리를 바꾸면 서버(routines_course_follow)가 오늘부터의 안 끝낸 과제도 따라 바꾼다 */
 export async function updateRoutine(id: string, patch: Partial<Omit<Routine, "id">>): Promise<void> {
   const { error } = await supabase().from("routines").update(patch).eq("id", id);
   if (error) throw error;

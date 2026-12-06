@@ -1,6 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- 밤 풍경 위젯 그림을 홈 화면 앱(런처)에 읽기 권한을 주려고 런처 목록을 본다 (SceneWidget.grant) -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.HOME" />
+        </intent>
+    </queries>
+
     <application
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
@@ -103,6 +111,16 @@
                 android:resource="@xml/widget_quick_info" />
         </receiver>
         <!-- 밤 풍경 위젯 (2026-12-06, SceneWidget.java — 그림은 웹이 구워 넘김) -->
+        <!-- 밤 풍경 위젯 설정: 어떤 그림을 띄울지 고르기 (위젯을 길게 눌러 「설정」) -->
+        <activity
+            android:name=".SceneConfigActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
         <receiver
             android:name=".CityWidget"
             android:exported="false"

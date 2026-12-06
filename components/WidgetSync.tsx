@@ -10,9 +10,8 @@ import { loadSessionsSince } from "@/lib/study";
 import { RANKED_SUBJECTS } from "@/lib/subjects";
 import { supabase } from "@/lib/supabase";
 import { useDdays } from "@/lib/useDdays";
-import { hasWidget, installedScenes, pushScenes, pushWidget } from "@/lib/widget";
+import { hasWidget, installedScenes, pushSceneCatalog, pushScenes, pushWidget } from "@/lib/widget";
 import { sceneData } from "@/lib/scenes";
-import type { SceneKey } from "@/components/scenes/Scenes";
 
 /**
  * 안드로이드 홈 화면 위젯에 오늘 공부 정보를 넘긴다 (layout). APK(위젯 플러그인이 있는 앱)에서 로그인했을 때만 움직인다.
@@ -38,6 +37,8 @@ function Sync() {
   const latest = useRef<() => void>(() => {});
   const daily = useRef<Daily | null>(null);
   const sceneSig = useRef("");
+  const sceneBusy = useRef(false);
+  const catalogSent = useRef(false);
 
   useEffect(() => {
     latest.current = async () => {
@@ -111,25 +112,40 @@ function Sync() {
         ...graph,
         ddays: upcoming.slice(0, 3).map((x) => ({ title: x.i.title, days: x.d })),
       });
-      // 밤 풍경 위젯: 놓인 것만, 내용(오늘·최근 14일·시각·공부 중)이 바뀌었을 때만 PNG로 굽는다
-      if (days) {
-        const keys = await installedScenes();
+      // 밤 풍경 위젯: 놓인 것만(위젯마다 고른 그림), 내용(오늘·최근 14일·시각·공부 중)이 바뀌었을 때만 PNG로 굽는다.
+      // 새 APK(v2)는 움직임 16장, 예전 APK는 한 장.
+      if (days && !sceneBusy.current) {
+        const { keys, version } = await installedScenes();
+        if (version >= 2 && !catalogSent.current) {
+          // 위젯 설정 화면(어떤 그림을 띄울지 고르기)에 보일 목록 — 앱을 열 때 한 번
+          catalogSent.current = true;
+          const { ALL_SCENES } = await import("@/components/scenes/registry");
+          await pushSceneCatalog(ALL_SCENES.map((x) => ({ key: x.key, title: x.title, wide: x.wide, candidate: !!x.candidate, path: x.path })));
+        }
         if (keys.length) {
           const runSubj = running && !running.lecture && running.subject !== "기타" ? running.subject : null;
           const sd = sceneData(days, dayNo, now, runSubj, streaks(days, dayNo).current);
-          const sig = JSON.stringify([keys, sd.hour, sd.running, Math.round(s.todaySec / 60), sd.days.map((x) => Math.round(x.total / 60))]);
+          // 공부 중이면 5분 단위로만 다시 굽는다 (움직임 16장은 무거워서)
+          const sig = JSON.stringify([keys, version, sd.hour, sd.running, Math.round(s.todaySec / (runSubj ? 300 : 60)), sd.days.map((x) => Math.round(x.total / 60))]);
           if (sig !== sceneSig.current) {
-            sceneSig.current = sig;
-            const { renderScenePng } = await import("@/lib/sceneRaster");
-            const images: Record<string, string> = {};
-            for (const k of keys) {
-              try {
-                images[k] = await renderScenePng(k as SceneKey, sd);
-              } catch {
-                // 그 그림만 건너뜀
+            sceneBusy.current = true;
+            try {
+              const { renderSceneFrames } = await import("@/lib/sceneRaster");
+              const anim = version >= 2;
+              for (const k of keys) {
+                try {
+                  const frames = await renderSceneFrames(k, sd, anim ? undefined : 1);
+                  if (!frames.length) continue;
+                  // 한 그림씩 넘긴다 — 다 굽기 전에도 먼저 끝난 위젯부터 바뀌게
+                  await pushScenes(anim ? { frames: { [k]: frames } } : { images: { [k]: frames[0] } });
+                } catch {
+                  // 그 그림만 건너뜀
+                }
               }
+              sceneSig.current = sig;
+            } finally {
+              sceneBusy.current = false;
             }
-            await pushScenes(images);
           }
         }
       }
@@ -143,13 +159,19 @@ function Sync() {
     return () => clearTimeout(id);
   }, [study.version, runningId, dd.ready]);
 
-  // 앱을 벗어날 때·5분마다
+  // 앱을 벗어날 때·돌아올 때(위젯 설정에서 그림을 바꾸고 오면 새 그림을 굽는다)·5분마다
   useEffect(() => {
-    const onVis = () => document.hidden && latest.current();
+    let back: ReturnType<typeof setTimeout> | undefined;
+    const onVis = () => {
+      clearTimeout(back);
+      if (document.hidden) latest.current();
+      else back = setTimeout(() => latest.current(), 1200);
+    };
     document.addEventListener("visibilitychange", onVis);
     const id = setInterval(() => latest.current(), 5 * 60_000);
     return () => {
       document.removeEventListener("visibilitychange", onVis);
+      clearTimeout(back);
       clearInterval(id);
     };
   }, []);

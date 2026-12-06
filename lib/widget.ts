@@ -30,8 +30,11 @@ export type WidgetData = {
 type Bridge = {
   update: (d: WidgetData) => Promise<void>;
   // 밤 풍경 위젯 (2026-12-06 추가 — 예전 APK엔 없음)
+  // 놓인 위젯이 보여 줄 그림 key → 개수. 새 APK(2026-12-06 이어서)는 "_v": 2 를 같이 준다 = 움직임(frames)·그림 고르기 지원
   installed?: () => Promise<Record<string, number>>;
-  scenes?: (d: { images: Record<string, string> }) => Promise<void>;
+  scenes?: (d: { images?: Record<string, string>; frames?: Record<string, string[]> }) => Promise<void>;
+  // 위젯 설정 화면(그림 고르기)에 보일 목록
+  catalog?: (d: { items: { key: string; title: string; wide: boolean; candidate: boolean; path: string }[] }) => Promise<void>;
 };
 
 function bridge(): Bridge | null {
@@ -54,26 +57,39 @@ export async function pushWidget(d: WidgetData): Promise<void> {
   }
 }
 
-/** 홈 화면에 놓인 밤 풍경 위젯 종류 (city·desk·jars·train·moon → 개수). 예전 APK면 빈 값 */
-export async function installedScenes(): Promise<string[]> {
+/** 홈 화면에 놓인 밤 풍경 위젯들이 보여 줄 그림 key. version 2 = 움직임·그림 고르기를 아는 APK. 예전 APK면 version 1 */
+export async function installedScenes(): Promise<{ keys: string[]; version: number }> {
   const b = bridge();
-  if (!b?.installed) return [];
+  if (!b?.installed) return { keys: [], version: 0 };
   try {
-    const r = await b.installed();
-    return Object.entries(r ?? {})
-      .filter(([, n]) => Number(n) > 0)
+    const r = (await b.installed()) ?? {};
+    const version = Number(r._v ?? 1);
+    const keys = Object.entries(r)
+      .filter(([k, n]) => k !== "_v" && Number(n) > 0)
       .map(([k]) => k);
+    return { keys, version };
   } catch {
-    return [];
+    return { keys: [], version: 0 };
   }
 }
 
-/** 구운 PNG(base64)들을 위젯에 넘긴다 */
-export async function pushScenes(images: Record<string, string>): Promise<void> {
+/** 구운 PNG(base64)들을 위젯에 넘긴다 — images: 한 장씩(예전 APK), frames: 움직임 여러 장 */
+export async function pushScenes(d: { images?: Record<string, string>; frames?: Record<string, string[]> }): Promise<void> {
   const b = bridge();
   if (!b?.scenes) return;
   try {
-    await b.scenes({ images });
+    await b.scenes(d);
+  } catch {
+    // 조용히
+  }
+}
+
+/** 위젯 설정 화면에 보일 그림 목록을 넘긴다 (새 APK만) */
+export async function pushSceneCatalog(items: { key: string; title: string; wide: boolean; candidate: boolean; path: string }[]): Promise<void> {
+  const b = bridge();
+  if (!b?.catalog) return;
+  try {
+    await b.catalog({ items });
   } catch {
     // 조용히
   }

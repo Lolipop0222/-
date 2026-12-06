@@ -16,4 +16,9 @@ public class MoonWidget extends SceneWidget {
     int code() {
         return 54;
     }
+
+    @Override
+    boolean wide() {
+        return false;
+    }
 }

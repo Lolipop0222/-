@@ -2,63 +2,192 @@ package com.daegoilpumta.app;
 
 import android.appwidget.AppWidgetManager;
 import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.ResolveInfo;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.net.Uri;
 import android.view.View;
 import android.widget.RemoteViews;
+import androidx.core.content.FileProvider;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.util.List;
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
  * 밤 풍경 위젯 (2026-12-06, 사용자: "공부 도시 같은 따뜻한 감성의 통계를 위젯 비율로 더").
- * 그림은 웹이 components/scenes/Scenes.tsx를 PNG로 구워 WidgetBridge.scenes로 넘긴다 → files/scene_<key>.png.
- * 그래서 앱 화면(통계 「오늘의 풍경」)과 위젯이 똑같다. 앱을 열어 둘 때마다 새로 그려진다.
+ * 그림은 웹이 components/scenes/*를 PNG로 구워 WidgetBridge.scenes로 넘긴다 → 앱 화면(통계 「오늘의 풍경」)과 위젯이 똑같다.
+ *
+ * 움직임 (2026-12-06 이어서, 사용자: "기차가 달리지 않고 반딧불이 움직이지 않아 아쉬워"):
+ *   웹이 한 바퀴(2.4초)를 16장으로 구워 넘기면 files/scenes/<key>/f0.png … f15.png 로 저장하고,
+ *   ViewFlipper가 150ms마다 한 장씩 넘긴다(화면이 꺼지면 ViewFlipper가 알아서 멈춤).
+ *   그림은 비트맵으로 넘기지 않고 FileProvider 주소(content://)로 넘긴다 — 16장을 비트맵으로 넣으면
+ *   위젯 갱신 한 번의 크기 제한(1MB 안팎)을 넘기 때문. 런처(홈 화면 앱)에 읽기 권한을 준다.
+ *
+ * 그림 고르기 (사용자: "위젯은 내가 설정한 통계가 보이도록"): 위젯마다 scene_for_<id>에 고른 그림 key를 저장한다
+ *   (SceneConfigActivity — 위젯을 길게 눌러 「설정」). 고르지 않았으면 그 위젯 종류의 기본 그림(key()).
  */
 public abstract class SceneWidget extends WidgetKit.ArtWidget {
 
-    /** city·desk·jars·train·moon (Scenes.tsx SCENES의 key와 같게) */
+    static final String PREFS = "daepumta_scenes";
+
+    /** 이 위젯 종류의 기본 그림 (components/scenes/registry.ts의 key와 같게) */
     abstract String key();
 
     abstract String path();
 
     abstract int code();
 
+    /** 가로 4×2 그림을 쓰나 (false = 정사각 2×2, MoonWidget) */
+    boolean wide() {
+        return true;
+    }
+
     static SceneWidget[] all() {
         return new SceneWidget[] { new CityWidget(), new DeskWidget(), new JarsWidget(), new TrainWidget(), new MoonWidget() };
     }
 
-    static File file(Context context, String key) {
+    static SharedPreferences prefs(Context context) {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+    }
+
+    /** 이 위젯이 보여 줄 그림 key */
+    String sceneFor(Context context, int id) {
+        String k = prefs(context).getString("scene_for_" + id, null);
+        return k == null || k.isEmpty() ? key() : k;
+    }
+
+    static void choose(Context context, int id, String key) {
+        prefs(context).edit().putString("scene_for_" + id, key).apply();
+    }
+
+    /** 예전(한 장) 그림 파일 */
+    static File legacyFile(Context context, String key) {
         return new File(context.getFilesDir(), "scene_" + key + ".png");
     }
 
-    /** 웹이 넘긴 PNG 저장 (임시 파일에 쓰고 바꿔치기 — 위젯이 반쯤 쓴 파일을 읽지 않게) */
-    static void save(Context context, String key, byte[] png) throws Exception {
-        File tmp = new File(context.getFilesDir(), "scene_" + key + ".tmp");
-        try (FileOutputStream out = new FileOutputStream(tmp)) {
-            out.write(png);
+    static File dir(Context context, String key) {
+        return new File(new File(context.getFilesDir(), "scenes"), key);
+    }
+
+    static boolean has(Context context, String key) {
+        return prefs(context).getInt("scene_n_" + key, 0) > 0 || legacyFile(context, key).exists();
+    }
+
+    /** 웹이 넘긴 PNG들 저장 — 임시 폴더에 다 쓴 뒤 바꿔치기(위젯이 반쯤 쓴 그림을 읽지 않게) */
+    static void saveFrames(Context context, String key, List<byte[]> pngs) throws Exception {
+        if (!key.matches("[a-z0-9_-]{1,32}") || pngs.isEmpty()) throw new IllegalArgumentException("key");
+        File root = new File(context.getFilesDir(), "scenes");
+        root.mkdirs();
+        File tmp = new File(root, key + ".tmp");
+        deleteDir(tmp);
+        tmp.mkdirs();
+        for (int i = 0; i < pngs.size(); i++) {
+            try (FileOutputStream out = new FileOutputStream(new File(tmp, "f" + i + ".png"))) {
+                out.write(pngs.get(i));
+            }
         }
-        File dst = file(context, key);
-        if (!tmp.renameTo(dst)) {
-            dst.delete();
-            tmp.renameTo(dst);
+        File dst = dir(context, key);
+        File old = new File(root, key + ".old");
+        deleteDir(old);
+        if (dst.exists() && !dst.renameTo(old)) deleteDir(dst);
+        if (!tmp.renameTo(dst)) throw new IllegalStateException("rename");
+        deleteDir(old);
+        prefs(context).edit().putInt("scene_n_" + key, pngs.size()).putLong("scene_ver_" + key, System.currentTimeMillis()).apply();
+    }
+
+    static void deleteDir(File d) {
+        File[] fs = d.listFiles();
+        if (fs != null) for (File f : fs) f.delete();
+        d.delete();
+    }
+
+    /** 고른 그림 목록 (웹이 catalog로 넘긴 것) — 아직 없으면 기본 5장 */
+    static JSONArray catalog(Context context) {
+        try {
+            String s = prefs(context).getString("catalog", null);
+            if (s != null) return new JSONArray(s);
+        } catch (Exception ignored) {
+        }
+        JSONArray a = new JSONArray();
+        String[][] base = { { "city", "공부 도시", "1" }, { "desk", "공부방 창가", "1" }, { "jars", "반딧불 병", "1" }, { "train", "공부 열차", "1" }, { "moon", "오늘의 달", "0" } };
+        try {
+            for (String[] b : base) a.put(new JSONObject().put("key", b[0]).put("title", b[1]).put("wide", "1".equals(b[2])).put("candidate", false));
+        } catch (Exception ignored) {
+        }
+        return a;
+    }
+
+    static String pathOf(Context context, String key, String fallback) {
+        JSONArray c = catalog(context);
+        for (int i = 0; i < c.length(); i++) {
+            JSONObject o = c.optJSONObject(i);
+            if (o != null && key.equals(o.optString("key"))) return o.optString("path", fallback);
+        }
+        return fallback;
+    }
+
+    /** 홈 화면 앱(런처)들에 그림 읽기 권한을 준다 */
+    static void grant(Context context, Uri uri) {
+        Intent home = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
+        for (ResolveInfo r : context.getPackageManager().queryIntentActivities(home, 0)) {
+            try {
+                context.grantUriPermission(r.activityInfo.packageName, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            } catch (Exception ignored) {
+            }
         }
     }
 
     @Override
+    public void onDeleted(Context context, int[] ids) {
+        SharedPreferences.Editor e = prefs(context).edit();
+        for (int id : ids) e.remove("scene_for_" + id);
+        e.apply();
+    }
+
+    @Override
     RemoteViews build(Context context, AppWidgetManager manager, int id, JSONObject d) {
+        String k = sceneFor(context, id);
         RemoteViews v = new RemoteViews(context.getPackageName(), R.layout.widget_scene);
-        v.setOnClickPendingIntent(R.id.widget_root, WidgetKit.open(context, path(), code()));
-        File f = file(context, key());
-        Bitmap bmp = f.exists() ? BitmapFactory.decodeFile(f.getAbsolutePath()) : null;
-        if (bmp != null) {
-            v.setImageViewBitmap(R.id.scene_img, bmp);
-            v.setViewVisibility(R.id.scene_img, View.VISIBLE);
-            v.setViewVisibility(R.id.scene_empty, View.GONE);
-        } else {
-            v.setViewVisibility(R.id.scene_img, View.GONE);
-            v.setViewVisibility(R.id.scene_empty, View.VISIBLE);
+        // 위젯마다 고른 그림이 달라 열 화면도 다를 수 있다 → 요청 코드를 위젯마다 다르게
+        v.setOnClickPendingIntent(R.id.widget_root, WidgetKit.open(context, pathOf(context, k, path()), code() * 10000 + (id % 10000)));
+        int n = prefs(context).getInt("scene_n_" + k, 0);
+        long ver = prefs(context).getLong("scene_ver_" + k, 0);
+        v.removeAllViews(R.id.scene_flip);
+        boolean shown = false;
+        if (n > 0) {
+            try {
+                String auth = context.getPackageName() + ".fileprovider";
+                for (int i = 0; i < n; i++) {
+                    File f = new File(dir(context, k), "f" + i + ".png");
+                    // ?v= 를 붙여 주소가 바뀌어야 런처가 예전 그림을 다시 쓰지 않는다 (FileProvider는 ? 뒤를 무시)
+                    Uri uri = FileProvider.getUriForFile(context, auth, f).buildUpon().appendQueryParameter("v", Long.toString(ver)).build();
+                    grant(context, uri);
+                    RemoteViews frame = new RemoteViews(context.getPackageName(), R.layout.widget_scene_frame);
+                    frame.setImageViewUri(R.id.scene_frame, uri);
+                    v.addView(R.id.scene_flip, frame);
+                }
+                shown = true;
+            } catch (Exception e) {
+                v.removeAllViews(R.id.scene_flip);
+            }
         }
+        if (!shown) {
+            // 예전 APK가 저장한 한 장, 또는 주소로 못 넘길 때: 첫 장을 비트맵으로
+            File f = n > 0 ? new File(dir(context, k), "f0.png") : legacyFile(context, k);
+            Bitmap bmp = f.exists() ? BitmapFactory.decodeFile(f.getAbsolutePath()) : null;
+            if (bmp != null) {
+                RemoteViews frame = new RemoteViews(context.getPackageName(), R.layout.widget_scene_frame);
+                frame.setImageViewBitmap(R.id.scene_frame, bmp);
+                v.addView(R.id.scene_flip, frame);
+                shown = true;
+            }
+        }
+        v.setViewVisibility(R.id.scene_flip, shown ? View.VISIBLE : View.GONE);
+        v.setViewVisibility(R.id.scene_empty, shown ? View.GONE : View.VISIBLE);
         return v;
     }
 }

@@ -7,6 +7,8 @@
     android:minHeight="110dp"
     android:minResizeWidth="110dp"
     android:minResizeHeight="80dp"
+    android:configure="com.daegoilpumta.app.SceneConfigActivity"
+    android:widgetFeatures="reconfigurable|configuration_optional"
     android:previewImage="@drawable/scene_preview_desk"
     android:resizeMode="horizontal|vertical"
     android:targetCellWidth="4"

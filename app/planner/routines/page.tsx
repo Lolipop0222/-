@@ -2,13 +2,14 @@
 
 import { AppLoader } from "@/components/BrandLoader";
 import { useEffect, useState } from "react";
-import { Trash2 } from "lucide-react";
+import { MonitorPlay, Trash2 } from "lucide-react";
 import { ThemeIcon } from "@/lib/themeIcons";
 import { Card, SubHeader } from "@/components/ui";
 import { WEEKDAYS } from "@/lib/format";
 import { addRoutine, deleteRoutine, isPlannerMissing, listRoutines, updateRoutine, type Routine } from "@/lib/planner";
 import { SUBJECTS, SUBJECT_COLOR, type Subject } from "@/lib/subjects";
 import { koreanError } from "@/lib/supabase";
+import { useActiveCourses, type Course } from "@/lib/lectures";
 
 // 월요일부터 보여 준다 (값은 0=일 … 6=토)
 const ORDER = [1, 2, 3, 4, 5, 6, 0];
@@ -27,7 +28,11 @@ export default function RoutinesPage() {
   const [subject, setSubject] = useState<Subject | null>(null);
   const [days, setDays] = useState<number[]>(PRESETS[0].days);
   const [busy, setBusy] = useState(false);
+  const [courseId, setCourseId] = useState<string | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
+  const courses = useActiveCourses();
   const pickedSubject = subject;
+  const courseOf = (id: string | null | undefined) => (id ? (courses.find((c) => c.id === id) ?? null) : null);
 
   const fail = (e: unknown) => (isPlannerMissing(e) ? setUnavailable(true) : setError(koreanError(e)));
 
@@ -44,10 +49,11 @@ export default function RoutinesPage() {
     setBusy(true);
     setError(null);
     try {
-      const r = await addRoutine(title, pickedSubject, [...days].sort());
+      const r = await addRoutine(title, pickedSubject, [...days].sort(), courseId);
       setRoutines((list) => [...(list ?? []), r]);
       setTitle("");
       setSubject(null);
+      setCourseId(null);
     } catch (e) {
       fail(e);
     } finally {
@@ -101,6 +107,21 @@ export default function RoutinesPage() {
                 placeholder="예: 영단어 30개, 비문학 3지문, 수학 오답노트"
                 className="h-12 w-full rounded-xl border border-line bg-bg px-4 text-[15px] outline-none placeholder:text-faint focus:border-accent"
               />
+              {courses.length > 0 && (
+                <div>
+                  <p className="mb-1.5 flex items-center gap-1 text-[12px] font-medium text-muted">
+                    <MonitorPlay size={13} /> 인강 커리 <span className="text-faint">(선택)</span>
+                  </p>
+                  <CourseChips
+                    courses={courses}
+                    value={courseId}
+                    onPick={(c) => {
+                      setCourseId(c?.id ?? null);
+                      if (c) setSubject(c.subject);
+                    }}
+                  />
+                </div>
+              )}
               <div>
                 <p className="mb-1.5 text-[12px] font-medium text-muted">과목 <span className="text-faint">(선택)</span></p>
                 <div className="flex flex-wrap gap-1.5">
@@ -108,7 +129,10 @@ export default function RoutinesPage() {
                     <button
                       type="button"
                       key={s}
-                      onClick={() => setSubject(pickedSubject === s ? null : s)}
+                      onClick={() => {
+                        setSubject(pickedSubject === s ? null : s);
+                        if (courseOf(courseId)?.subject !== s || pickedSubject === s) setCourseId(null);
+                      }}
                       className={`rounded-full border px-3 py-1 text-[13px] font-semibold ${pickedSubject === s ? "border-transparent text-on-subject" : "border-line text-muted"}`}
                       style={pickedSubject === s ? { background: SUBJECT_COLOR[s] } : undefined}
                     >
@@ -167,40 +191,97 @@ export default function RoutinesPage() {
           !unavailable && <p className="py-8 text-center text-[14px] text-faint">아직 루틴이 없어요</p>
         ) : (
           <ul className="space-y-2.5">
-            {routines.map((r) => (
-              <li key={r.id} className={`flex items-center gap-3 rounded-2xl border border-line bg-surface px-4 py-3 ${r.active ? "" : "opacity-50"}`}>
-                <ThemeIcon slot="routine" size={16} className="shrink-0 text-accent" />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-[15px] font-semibold">{r.title}</p>
-                  <p className="mt-0.5 flex items-center gap-1.5 text-[12px] text-muted">
-                    {r.subject && (
-                      <span className="flex items-center gap-1">
-                        <span className="size-1.5 rounded-full" style={{ background: SUBJECT_COLOR[r.subject] }} />
-                        {r.subject} ·
-                      </span>
+            {routines.map((r) => {
+              const course = courseOf(r.course_id);
+              return (
+                <li key={r.id} className={`rounded-2xl border border-line bg-surface px-4 py-3 ${r.active ? "" : "opacity-50"}`}>
+                  <div className="flex items-center gap-3">
+                    <ThemeIcon slot="routine" size={16} className="shrink-0 text-accent" />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[15px] font-semibold">{r.title}</p>
+                      <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[12px] text-muted">
+                        {r.subject && (
+                          <span className="flex shrink-0 items-center gap-1">
+                            <span className="size-1.5 rounded-full" style={{ background: SUBJECT_COLOR[r.subject] }} />
+                            {r.subject} ·
+                          </span>
+                        )}
+                        <span className="shrink-0">{weekdayText(r.weekdays)}</span>
+                        {course && (
+                          <span className="flex min-w-0 items-center gap-1">
+                            · <MonitorPlay size={12} className="shrink-0" />
+                            <span className="truncate">{course.title}</span>
+                          </span>
+                        )}
+                      </p>
+                    </div>
+                    {courses.length > 0 && (
+                      <button
+                        type="button"
+                        aria-label={`${r.title} 인강 커리 ${course ? "바꾸기" : "달기"}`}
+                        aria-expanded={editing === r.id}
+                        onClick={() => setEditing(editing === r.id ? null : r.id)}
+                        className={`grid size-8 shrink-0 place-items-center rounded-lg active:bg-surface-2 ${course || editing === r.id ? "text-accent" : "text-faint"}`}
+                      >
+                        <MonitorPlay size={16} />
+                      </button>
                     )}
-                    {weekdayText(r.weekdays)}
-                  </p>
-                </div>
-                <button
-                  role="switch"
-                  aria-checked={r.active}
-                  aria-label={`${r.title} 켜기/끄기`}
-                  onClick={() => patch(r, { active: !r.active })}
-                  className={`relative h-6 w-10 shrink-0 rounded-full transition-colors ${r.active ? "bg-accent" : "bg-line"}`}
-                >
-                  <span className={`absolute top-0.5 size-5 rounded-full bg-white transition-all ${r.active ? "left-[18px]" : "left-0.5"}`} />
-                </button>
-                <button aria-label={`${r.title} 삭제`} onClick={() => remove(r)} className="-mr-1 grid size-8 place-items-center rounded-lg text-faint active:bg-surface-2">
-                  <Trash2 size={16} />
-                </button>
-              </li>
-            ))}
+                    <button
+                      role="switch"
+                      aria-checked={r.active}
+                      aria-label={`${r.title} 켜기/끄기`}
+                      onClick={() => patch(r, { active: !r.active })}
+                      className={`relative h-6 w-10 shrink-0 rounded-full transition-colors ${r.active ? "bg-accent" : "bg-line"}`}
+                    >
+                      <span className={`absolute top-0.5 size-5 rounded-full bg-white transition-all ${r.active ? "left-[18px]" : "left-0.5"}`} />
+                    </button>
+                    <button aria-label={`${r.title} 삭제`} onClick={() => remove(r)} className="-mr-1 grid size-8 shrink-0 place-items-center rounded-lg text-faint active:bg-surface-2">
+                      <Trash2 size={16} />
+                    </button>
+                  </div>
+                  {editing === r.id && (
+                    <div className="mt-2.5 border-t border-line pt-2.5">
+                      <p className="mb-1.5 text-[12px] text-muted">이 루틴의 인강 커리 — 바꾸면 오늘부터 아직 안 끝낸 과제도 따라 바뀌어요</p>
+                      <CourseChips
+                        courses={courses}
+                        value={r.course_id ?? null}
+                        onPick={(c) => {
+                          patch(r, c ? { course_id: c.id, subject: c.subject } : { course_id: null });
+                          setEditing(null);
+                        }}
+                      />
+                    </div>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         )}
         <p className="pb-4 text-center text-[12px] text-faint">루틴을 지워도 이미 만들어진 과제와 공부 기록은 남아요</p>
       </div>
     </>
+  );
+}
+
+function CourseChips({ courses, value, onPick }: { courses: Course[]; value: string | null; onPick: (c: Course | null) => void }) {
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {courses.map((c) => {
+        const on = value === c.id;
+        return (
+          <button
+            type="button"
+            key={c.id}
+            aria-pressed={on}
+            onClick={() => onPick(on ? null : c)}
+            className={`flex max-w-[14rem] items-center gap-1 rounded-lg border px-2 py-1 text-[12px] font-semibold ${on ? "border-text bg-surface-2 text-text" : "border-line text-muted"}`}
+          >
+            <span className="size-1.5 shrink-0 rounded-full" style={{ background: SUBJECT_COLOR[c.subject] }} />
+            <span className="truncate">{c.title}</span>
+          </button>
+        );
+      })}
+    </div>
   );
 }
 

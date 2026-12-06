@@ -2783,3 +2783,76 @@ end $$;
 revoke execute on function sessions_course_from_task() from public, anon, authenticated;
 drop trigger if exists sessions_course_from_task on sessions;
 create trigger sessions_course_from_task before insert on sessions for each row execute function sessions_course_from_task();
+
+-- ───────────────────────── 데일리 루틴 ↔ 커리 (2026-12-06 이어서) ─────────────────────────
+-- 사용자: "루틴에 인강 커리 만들어 놓은 거 적용할 수 있도록"
+--   루틴에 커리를 달면(routines.course_id) 그 루틴이 만드는 과제에 커리가 저절로 붙는다
+--   (tasks_course_from_routine → 이름순으로 tasks_course_guard보다 먼저 돌아 과목·인강을 커리에 맞춤).
+--   01의 materialize_routines는 그대로 둔다 — 과제가 들어갈 때 트리거가 채운다.
+alter table routines add column if not exists course_id uuid references lecture_courses (id) on delete set null;
+create index if not exists routines_course_idx on routines (course_id) where course_id is not null;
+
+-- 내 커리만, 과목은 커리 과목으로
+create or replace function routines_course_guard() returns trigger
+language plpgsql set search_path = public as $$
+declare
+  v_subject text;
+begin
+  if new.course_id is null then
+    return new;
+  end if;
+  select subject into v_subject from lecture_courses where id = new.course_id and user_id = new.user_id;
+  if v_subject is null then
+    raise exception '내 커리만 고를 수 있어요';
+  end if;
+  new.subject := v_subject;
+  return new;
+end $$;
+revoke execute on function routines_course_guard() from public, anon, authenticated;
+drop trigger if exists routines_course_guard on routines;
+create trigger routines_course_guard before insert or update on routines for each row execute function routines_course_guard();
+
+-- 루틴이 만든 과제 → 루틴의 커리(와 세부 항목)를 받는다
+create or replace function tasks_course_from_routine() returns trigger
+language plpgsql set search_path = public as $$
+declare
+  c lecture_courses;
+begin
+  if new.routine_id is null or new.course_id is not null then
+    return new;
+  end if;
+  select lc.* into c
+  from routines r join lecture_courses lc on lc.id = r.course_id and lc.user_id = r.user_id
+  where r.id = new.routine_id and r.user_id = new.user_id;
+  if c.id is not null then
+    new.course_id := c.id;
+    new.detail := coalesce(new.detail, c.detail);
+  end if;
+  return new;
+end $$;
+revoke execute on function tasks_course_from_routine() from public, anon, authenticated;
+drop trigger if exists tasks_course_from_routine on tasks;
+create trigger tasks_course_from_routine before insert on tasks for each row execute function tasks_course_from_routine();
+
+-- 루틴의 커리를 바꾸면 오늘부터의 안 끝낸 과제도 따라 바꾼다 (지난 과제·끝낸 과제는 그대로)
+create or replace function routines_course_follow() returns trigger
+language plpgsql set search_path = public as $$
+begin
+  if new.course_id is not distinct from old.course_id then
+    return null;
+  end if;
+  update tasks t
+  set course_id = new.course_id,
+      subject = coalesce(new.subject, t.subject),
+      detail = case when new.course_id is null then t.detail
+                    else (select detail from lecture_courses where id = new.course_id) end,
+      lecture = case when new.course_id is null then false else t.lecture end
+  where t.routine_id = new.id
+    and t.user_id = new.user_id
+    and not t.done
+    and t.task_date >= (now() at time zone 'Asia/Seoul')::date;
+  return null;
+end $$;
+revoke execute on function routines_course_follow() from public, anon, authenticated;
+drop trigger if exists routines_course_follow on routines;
+create trigger routines_course_follow after update on routines for each row execute function routines_course_follow();

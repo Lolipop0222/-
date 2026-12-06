@@ -5,108 +5,33 @@
  * 통계 화면(components/scenes/SceneGallery.tsx)에 그대로 그리고, 안드로이드 위젯은 같은 그림을 PNG로 구워 넘긴다
  * (lib/sceneRaster.ts → WidgetBridge.scenes). 그래서 색은 .night-scene(globals.css)의 --nt-*·--s-* 변수만 쓴다.
  * 하늘은 지금 시각(한국)에 따라 밤·새벽·낮·노을. 무작위처럼 보이는 모양은 고정 hash라 매번 같다.
+ * 움직임(t, 2026-12-06 이어서 — 사용자: "기차가 달리지 않고 반딧불이 움직이지 않아 아쉬워"): 기차는 다리·언덕이 뒤로 흐르고
+ * 바퀴·연기가 돌고, 반딧불은 병 안에서 맴돌며 깜빡이고, 별이 반짝이고 강물이 흐른다. 숲의 배경 반딧불은 뺐다(진짜와 헷갈려서).
  */
 
-import { useId } from "react";
+import { useId, useMemo } from "react";
 import { clockHm, type SceneData } from "@/lib/scenes";
 import { RANKED_SUBJECTS, SUBJECT_COLOR } from "@/lib/subjects";
+import { Header, SANS, Sky, TAU, f, flow, hash, outline, shortH, topIdx, wave } from "@/components/scenes/kit";
 
-const SANS = "Pretendard, 'Noto Sans KR', 'Apple SD Gothic Neo', sans-serif";
-const f = (n: number) => +n.toFixed(2);
-const hash = (i: number) => {
-  const x = Math.sin(i * 12.9898 + 78.233) * 43758.5453;
-  return x - Math.floor(x);
-};
-const shortH = (sec: number) => (sec <= 0 ? "" : sec < 3600 ? `${Math.round(sec / 60)}m` : `${(sec / 3600).toFixed(sec >= 36000 ? 0 : 1)}h`);
-const topIdx = (by: number[]) => {
-  let k = -1;
-  by.forEach((v, i) => {
-    if (v > 0 && (k < 0 || v > by[k])) k = i;
-  });
-  return k;
-};
 const subjColor = (k: number) => SUBJECT_COLOR[RANKED_SUBJECTS[k]];
-
-type Phase = "night" | "dawn" | "day" | "dusk";
-const phaseOf = (h: number): Phase => (h >= 4 && h < 7 ? "dawn" : h >= 7 && h < 17 ? "day" : h >= 17 && h < 20 ? "dusk" : "night");
-
-/** 하늘 그라데이션 + 별 + 달 (모든 장면 공통) */
-function Sky({ id, hour, w, h, moon, starsTo }: { id: string; hour: number; w: number; h: number; moon?: { x: number; y: number; r: number }; starsTo: number }) {
-  const p = phaseOf(hour);
-  const starN = p === "night" ? 34 : p === "dawn" ? 14 : p === "dusk" ? 8 : 0;
-  return (
-    <>
-      <defs>
-        <linearGradient id={`${id}sky`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor={`var(--nt-${p}-1)`} />
-          <stop offset="1" stopColor={`var(--nt-${p}-2)`} />
-        </linearGradient>
-        {moon && (
-          <mask id={`${id}moon`}>
-            <circle cx={moon.x} cy={moon.y} r={moon.r} fill="white" />
-            <circle cx={f(moon.x + moon.r * 0.45)} cy={f(moon.y - moon.r * 0.35)} r={f(moon.r * 0.92)} fill="black" />
-          </mask>
-        )}
-        <radialGradient id={`${id}halo`}>
-          <stop offset="0" stopColor="var(--nt-moon)" stopOpacity={0.35} />
-          <stop offset="1" stopColor="var(--nt-moon)" stopOpacity={0} />
-        </radialGradient>
-      </defs>
-      <rect x={0} y={0} width={w} height={h} fill={`url(#${id}sky)`} />
-      {Array.from({ length: starN }, (_, i) => {
-        const r = 0.35 + hash(i * 1.7 + 3) * 0.95;
-        return <circle key={i} cx={f(4 + hash(i * 3.1) * (w - 8))} cy={f(4 + hash(i * 7.3) * starsTo)} r={f(r)} fill="var(--nt-star)" opacity={f(0.35 + hash(i * 5.9) * 0.6)} />;
-      })}
-      {moon && (
-        <g opacity={p === "day" ? 0.55 : 1}>
-          <circle cx={moon.x} cy={moon.y} r={moon.r * 3} fill={`url(#${id}halo)`} />
-          <circle cx={moon.x} cy={moon.y} r={moon.r} fill="var(--nt-moon)" mask={`url(#${id}moon)`} />
-        </g>
-      )}
-    </>
-  );
-}
-
-/** 글자 뒤에 어두운 테두리 — 어떤 하늘 위에서도 읽히게 */
-const outline = { stroke: "var(--nt-ink)", strokeWidth: 3, strokeLinejoin: "round" as const, paintOrder: "stroke" as const, strokeOpacity: 0.55 };
-
-function Header({ x, y, title, sub, running }: { x: number; y: number; title: string; sub: string; running?: string | null }) {
-  return (
-    <g>
-      <text x={x} y={y} fontSize="15" fontWeight={800} fill="var(--nt-text)" {...outline}>
-        {title}
-      </text>
-      <text x={x} y={y + 14} fontSize="8.5" fill="var(--nt-muted)" {...outline} strokeWidth={2.4}>
-        {sub}
-      </text>
-      {running && (
-        <g>
-          <circle cx={x + 3} cy={y + 25} r={2.6} fill="var(--s-eng)" />
-          <text x={x + 9} y={y + 28} fontSize="8.5" fontWeight={700} fill="var(--nt-glow)" {...outline} strokeWidth={2.4}>
-            {running} 공부 중
-          </text>
-        </g>
-      )}
-    </g>
-  );
-}
+/** 모든 장면의 속성: d = 기록, t = 움직임 순간(0~1, 없으면 멈춤 — kit.tsx) */
+export type SceneProps = { d: SceneData; t?: number };
 
 // ───────────────────────── 공부 도시 (강가 야경) ─────────────────────────
 const NICE_MIN = [5, 10, 15, 20, 30, 60, 90, 120, 180, 240];
+const CW = 400;
+const CH = 190;
+const CGROUND = 146;
 
-/** 건물 = 최근 14일, 불 켜진 창문 = 공부한 시간(창문 색 = 과목), 강물에 비친 불빛 */
-export function NightCity({ d }: { d: SceneData }) {
-  const id = useId().replace(/:/g, "");
-  const W = 400;
-  const H = 190;
-  const ground = 146;
+function cityPlan(d: SceneData) {
   const days = d.days;
   const n = Math.max(1, days.length);
-  const slot = (W - 40) / n;
+  const slot = (CW - 40) / n;
   const bw = slot * 0.74;
   const cols = bw >= 14 ? 3 : 2;
   const cell = 6.2;
-  const rowsMax = Math.floor((ground - 64) / cell);
+  const rowsMax = Math.floor((CGROUND - 64) / cell);
   const max = Math.max(1, ...days.map((x) => x.total));
   const need = max / 60 / (cols * rowsMax);
   const unit = NICE_MIN.find((m) => m >= need) ?? Math.ceil(need / 60) * 60;
@@ -128,65 +53,98 @@ export function NightCity({ d }: { d: SceneData }) {
     const order = Array.from({ length: rows * cols }, (_, j) => j).sort((a, b) => a + hash(day.day + a) * 3.2 - (b + hash(day.day + b) * 3.2));
     const lights = new Map<number, string>();
     colors.forEach((c, j) => lights.set(order[j], c));
-    return { day, i, x, h, y: ground - h, rows, lights, today: i === days.length - 1 };
+    return { day, i, x, h, y: CGROUND - h, rows, lights, today: i === days.length - 1 };
   });
-  const far = Array.from({ length: 26 }, (_, i) => ({ x: i * 16 - 4 + hash(i * 2.3) * 6, w: 12 + hash(i * 4.1) * 14, h: 18 + hash(i * 9.7) * 34 }));
-  const building = (b: (typeof blds)[number], refl: boolean) => (
-    <g key={`${refl ? "r" : "b"}${b.i}`}>
-      {!refl && b.today && (
-        <g>
-          <path d={`M${f(b.x + bw / 2)} ${f(b.y)}V${f(b.y - 12)}`} stroke="var(--nt-muted)" strokeWidth={0.8} />
-          <circle cx={f(b.x + bw / 2)} cy={f(b.y - 13)} r={4} fill="var(--nt-red)" opacity={0.25} />
-          <circle cx={f(b.x + bw / 2)} cy={f(b.y - 13)} r={1.7} fill="var(--nt-red)" />
-        </g>
-      )}
-      {!refl && hash(b.day.day * 1.3) > 0.55 && <rect x={f(b.x + bw * 0.22)} y={f(b.y - 4)} width={f(bw * 0.4)} height={4} fill="var(--nt-building)" />}
-      <rect x={f(b.x)} y={f(b.y)} width={f(bw)} height={f(b.h)} fill="var(--nt-building)" stroke="var(--nt-building-edge)" strokeWidth={0.6} />
-      {Array.from({ length: b.rows * cols }, (_, j) => {
-        const row = Math.floor(j / cols);
-        const col = j % cols;
-        const ww = (bw - 3) / cols;
-        const wx = b.x + 1.5 + col * ww + ww * 0.2;
-        const wy = ground - 3 - (row + 1) * cell + cell * 0.25;
-        const c = b.lights.get(j);
-        return (
-          <g key={j}>
-            {c && !refl && <rect x={f(wx - 1)} y={f(wy - 1)} width={f(ww * 0.6 + 2)} height={f(cell * 0.55 + 2)} fill={c} opacity={0.22} />}
-            <rect x={f(wx)} y={f(wy)} width={f(ww * 0.6)} height={f(cell * 0.55)} fill={c ?? "var(--nt-window-off)"} opacity={c ? 1 : 0.8} />
-          </g>
-        );
-      })}
-    </g>
-  );
+  return { blds, bw, cols, cell, unit };
+}
+
+/** 건물·창문 (움직이지 않는 부분 — t가 바뀌어도 다시 그리지 않게 따로 둔다) */
+function CityBlocks({ plan, refl }: { plan: ReturnType<typeof cityPlan>; refl: boolean }) {
+  const { blds, bw, cols, cell } = plan;
   return (
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full" fontFamily={SANS} role="img" aria-label="공부 도시">
+    <>
+      {blds.map((b) => (
+        <g key={b.i}>
+          {!refl && hash(b.day.day * 1.3) > 0.55 && <rect x={f(b.x + bw * 0.22)} y={f(b.y - 4)} width={f(bw * 0.4)} height={4} fill="var(--nt-building)" />}
+          <rect x={f(b.x)} y={f(b.y)} width={f(bw)} height={f(b.h)} fill="var(--nt-building)" stroke="var(--nt-building-edge)" strokeWidth={0.6} />
+          {Array.from({ length: b.rows * cols }, (_, j) => {
+            const row = Math.floor(j / cols);
+            const col = j % cols;
+            const ww = (bw - 3) / cols;
+            const wx = b.x + 1.5 + col * ww + ww * 0.2;
+            const wy = CGROUND - 3 - (row + 1) * cell + cell * 0.25;
+            const c = b.lights.get(j);
+            return (
+              <g key={j}>
+                {c && !refl && <rect x={f(wx - 1)} y={f(wy - 1)} width={f(ww * 0.6 + 2)} height={f(cell * 0.55 + 2)} fill={c} opacity={0.22} />}
+                <rect x={f(wx)} y={f(wy)} width={f(ww * 0.6)} height={f(cell * 0.55)} fill={c ?? "var(--nt-window-off)"} opacity={c ? 1 : 0.8} />
+              </g>
+            );
+          })}
+        </g>
+      ))}
+    </>
+  );
+}
+
+/** 건물 = 최근 14일, 불 켜진 창문 = 공부한 시간(창문 색 = 과목), 강물에 비친 불빛이 일렁인다 */
+export function NightCity({ d, t }: SceneProps) {
+  const id = useId().replace(/:/g, "");
+  const plan = useMemo(() => cityPlan(d), [d]);
+  const blocks = useMemo(() => <CityBlocks plan={plan} refl={false} />, [plan]);
+  const reflection = useMemo(() => <CityBlocks plan={plan} refl />, [plan]);
+  const far = useMemo(() => Array.from({ length: 26 }, (_, i) => ({ x: i * 16 - 4 + hash(i * 2.3) * 6, w: 12 + hash(i * 4.1) * 14, h: 18 + hash(i * 9.7) * 34 })), []);
+  const today = plan.blds[plan.blds.length - 1];
+  const ax = today ? today.x + plan.bw / 2 : 0;
+  const blink = 0.5 + 0.5 * wave(t, 1);
+  return (
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox={`0 0 ${CW} ${CH}`} className="block h-auto w-full" fontFamily={SANS} role="img" aria-label="공부 도시">
       <defs>
         <clipPath id={`${id}water`}>
-          <rect x={0} y={ground} width={W} height={H - ground} />
+          <rect x={0} y={CGROUND} width={CW} height={CH - CGROUND} />
         </clipPath>
       </defs>
-      <Sky id={id} hour={d.hour} w={W} h={H} moon={{ x: 352, y: 32, r: 12 }} starsTo={ground - 50} />
+      <Sky id={id} hour={d.hour} w={CW} h={CH} moon={{ x: 352, y: 32, r: 12 }} starsTo={CGROUND - 50} t={t} />
       {far.map((b, i) => (
-        <rect key={i} x={f(b.x)} y={f(ground - b.h)} width={f(b.w)} height={f(b.h)} fill="var(--nt-far)" />
+        <rect key={i} x={f(b.x)} y={f(CGROUND - b.h)} width={f(b.w)} height={f(b.h)} fill="var(--nt-far)" />
       ))}
-      {blds.map((b) => building(b, false))}
-      {/* 강물과 비친 불빛 */}
-      <rect x={0} y={ground} width={W} height={H - ground} fill="var(--nt-ink)" opacity={0.72} />
+      {today && (
+        <g>
+          <path d={`M${f(ax)} ${f(today.y)}V${f(today.y - 12)}`} stroke="var(--nt-muted)" strokeWidth={0.8} />
+          <circle cx={f(ax)} cy={f(today.y - 13)} r={f(3 + 3 * blink)} fill="var(--nt-red)" opacity={f(0.1 + 0.25 * blink)} />
+          <circle cx={f(ax)} cy={f(today.y - 13)} r={1.7} fill="var(--nt-red)" opacity={f(t === undefined ? 1 : 0.35 + 0.65 * blink)} />
+        </g>
+      )}
+      {blocks}
+      {/* 강물과 비친 불빛 — 비친 그림이 살짝 일렁이고 물결이 흐른다 */}
+      <rect x={0} y={CGROUND} width={CW} height={CH - CGROUND} fill="var(--nt-ink)" opacity={0.72} />
       <g clipPath={`url(#${id}water)`} opacity={0.4}>
-        <g transform={`translate(0 ${ground * 2 + 1}) scale(1 -1)`}>{blds.map((b) => building(b, true))}</g>
+        <g transform={`translate(${f(wave(t, 1) * 1.2)} ${CGROUND * 2 + 1}) scale(1 -1)`}>{reflection}</g>
       </g>
-      {Array.from({ length: 9 }, (_, i) => (
-        <path key={i} d={`M${f(hash(i * 3.3) * 60 - 20)} ${ground + 4 + i * 4.6}H${W}`} stroke="var(--nt-ink)" strokeWidth={1.4} strokeDasharray={`${f(18 + hash(i) * 40)} ${f(6 + hash(i * 2) * 14)}`} opacity={0.75} />
-      ))}
-      <rect x={0} y={ground} width={W} height={0.8} fill="var(--nt-building-edge)" />
-      <Header x={22} y={30} title={`오늘 ${clockHm(d.todaySec)}`} sub={`최근 14일 · 창문 하나 = ${unit >= 60 ? `${unit / 60}시간` : `${unit}분`}`} running={d.running} />
+      {Array.from({ length: 9 }, (_, i) => {
+        const dash = 18 + hash(i) * 40;
+        const gap = 6 + hash(i * 2) * 14;
+        return (
+          <path
+            key={i}
+            d={`M${f(hash(i * 3.3) * 60 - 20 - (dash + gap))} ${CGROUND + 4 + i * 4.6}H${CW}`}
+            stroke="var(--nt-ink)"
+            strokeWidth={1.4}
+            strokeDasharray={`${f(dash)} ${f(gap)}`}
+            strokeDashoffset={f(-flow(t, 1) * (dash + gap) * (i % 2 ? 1 : -1))}
+            opacity={0.75}
+          />
+        );
+      })}
+      <rect x={0} y={CGROUND} width={CW} height={0.8} fill="var(--nt-building-edge)" />
+      <Header x={22} y={30} title={`오늘 ${clockHm(d.todaySec)}`} sub={`최근 14일 · 창문 하나 = ${plan.unit >= 60 ? `${plan.unit / 60}시간` : `${plan.unit}분`}`} running={d.running} />
     </svg>
   );
 }
 
 // ───────────────────────── 공부방 창가 ─────────────────────────
 /** 창밖 밤하늘, 오늘 공부할수록 밝아지는 스탠드, 이번 주 과목별로 쌓인 책, 메모지에 오늘 시간 */
-export function StudyDesk({ d }: { d: SceneData }) {
+export function StudyDesk({ d, t }: SceneProps) {
   const id = useId().replace(/:/g, "");
   const W = 400;
   const H = 190;
@@ -224,14 +182,16 @@ export function StudyDesk({ d }: { d: SceneData }) {
       <rect x={0} y={0} width={W} height={H} fill={`url(#${id}wall)`} />
       {/* 창밖 */}
       <g clipPath={`url(#${id}win)`}>
-        <Sky id={id} hour={d.hour} w={W} h={130} moon={{ x: 140, y: 42, r: 10 }} starsTo={80} />
+        <Sky id={id} hour={d.hour} w={W} h={130} moon={{ x: 140, y: 42, r: 10 }} starsTo={80} t={t} />
         {Array.from({ length: 14 }, (_, i) => {
           const bx = 20 + i * 11 + hash(i * 5.1) * 3;
           const bh = 10 + hash(i * 8.3) * 26;
           return (
             <g key={i}>
               <rect x={f(bx)} y={f(126 - bh)} width={f(8 + hash(i) * 5)} height={f(bh)} fill="var(--nt-far)" />
-              {hash(i * 2.9) > 0.45 && <rect x={f(bx + 2)} y={f(126 - bh + 4 + hash(i * 6.1) * (bh - 8))} width={1.6} height={1.6} fill="var(--nt-glow)" opacity={0.85} />}
+              {hash(i * 2.9) > 0.45 && (
+                <rect x={f(bx + 2)} y={f(126 - bh + 4 + hash(i * 6.1) * (bh - 8))} width={1.6} height={1.6} fill="var(--nt-glow)" opacity={f(i % 4 === 0 ? 0.5 + 0.35 * wave(t, 1, hash(i)) : 0.85)} />
+              )}
             </g>
           );
         })}
@@ -241,8 +201,9 @@ export function StudyDesk({ d }: { d: SceneData }) {
       <rect x={18} y={125} width={162} height={7} rx={1.5} fill="var(--nt-wood)" />
       {/* 커튼 */}
       <path d="M8 9H192" stroke="var(--nt-wood-2)" strokeWidth={3} strokeLinecap="round" />
-      <path d="M12 10C30 46 18 92 36 134L12 134Z" fill="var(--nt-curtain)" />
-      <path d="M190 10C174 48 186 92 170 134L190 134Z" fill="var(--nt-curtain)" opacity={0.85} />
+      {/* 커튼이 밤바람에 살짝 흔들린다 */}
+      <path d={`M12 10C${f(30 + wave(t, 1) * 3)} 46 ${f(18 + wave(t, 1, 0.2) * 3)} 92 ${f(36 + wave(t, 1, 0.35) * 2.5)} 134L12 134Z`} fill="var(--nt-curtain)" />
+      <path d={`M190 10C${f(174 - wave(t, 1, 0.5) * 2)} 48 ${f(186 - wave(t, 1, 0.7) * 2.5)} 92 ${f(170 - wave(t, 1, 0.85) * 2)} 134L190 134Z`} fill="var(--nt-curtain)" opacity={0.85} />
       {/* 메모지 */}
       <g transform="rotate(-4 236 50)">
         <rect x={202} y={18} width={78} height={60} rx={2} fill="var(--nt-note)" />
@@ -264,9 +225,22 @@ export function StudyDesk({ d }: { d: SceneData }) {
       <rect x={0} y={desk} width={W} height={5} fill="var(--nt-wood)" />
       {/* 머그컵과 김 */}
       <g>
-        {[0, 1, 2].map((i) => (
-          <path key={i} d={`M${184 + i * 4} 122c-3 -6 3 -9 0 -15s3 -9 0 -14`} fill="none" stroke="var(--nt-muted)" strokeWidth={1.1} strokeLinecap="round" opacity={0.35} />
-        ))}
+        {/* 김이 피어오른다 */}
+        {[0, 1, 2].map((i) => {
+          const u = flow(t, 1, i / 3);
+          return (
+            <path
+              key={i}
+              d={`M${184 + i * 4} 122c-3 -6 3 -9 0 -15s3 -9 0 -14`}
+              transform={t === undefined ? undefined : `translate(${f(wave(t, 1, i / 3) * 1.2)} ${f(4 - u * 10)})`}
+              fill="none"
+              stroke="var(--nt-muted)"
+              strokeWidth={1.1}
+              strokeLinecap="round"
+              opacity={f(t === undefined ? 0.35 : 0.5 * Math.sin(Math.PI * u))}
+            />
+          );
+        })}
         <rect x={180} y={126} width={16} height={16} rx={2.5} fill="var(--nt-curtain)" />
         <path d="M196 130a4 4 0 0 1 0 8" fill="none" stroke="var(--nt-curtain)" strokeWidth={2} />
       </g>
@@ -295,14 +269,14 @@ export function StudyDesk({ d }: { d: SceneData }) {
       <circle cx={362} cy={98} r={3} fill="var(--nt-ink)" />
       <path d="M314 56L344 50L348 78L300 88Z" fill="var(--nt-ink)" />
       <path d="M300 88L348 78" stroke="var(--nt-glow)" strokeWidth={1.4} opacity={f(0.4 + 0.6 * lv)} />
-      <circle cx={324} cy={84} r={4.5} fill="var(--nt-glow)" opacity={f(0.35 + 0.65 * lv)} />
+      <circle cx={324} cy={84} r={f(4.5 + (d.running ? 0.6 * wave(t, 1) : 0))} fill="var(--nt-glow)" opacity={f(0.35 + 0.65 * lv)} />
     </svg>
   );
 }
 
 // ───────────────────────── 반딧불 병 ─────────────────────────
 /** 최근 7일을 유리병 7개에 — 공부 20분마다 반딧불 한 마리. 오늘 병은 뚜껑이 열려 몇 마리가 날아오른다 */
-export function FireflyJars({ d }: { d: SceneData }) {
+export function FireflyJars({ d, t }: SceneProps) {
   const id = useId().replace(/:/g, "");
   const W = 400;
   const H = 190;
@@ -313,8 +287,8 @@ export function FireflyJars({ d }: { d: SceneData }) {
   const pines = Array.from({ length: 30 }, (_, i) => ({ x: i * 14 - 6 + hash(i * 1.9) * 8, h: 26 + hash(i * 6.7) * 40 }));
   const fly = (x: number, y: number, k: string, bright = 1) => (
     <g key={k}>
-      <circle cx={f(x)} cy={f(y)} r={5} fill={`url(#${id}fly)`} opacity={bright} />
-      <circle cx={f(x)} cy={f(y)} r={1.15} fill="var(--nt-star)" />
+      <circle cx={f(x)} cy={f(y)} r={5} fill={`url(#${id}fly)`} opacity={f(bright)} />
+      <circle cx={f(x)} cy={f(y)} r={1.15} fill="var(--nt-star)" opacity={f(0.45 + 0.55 * bright)} />
     </g>
   );
   return (
@@ -329,12 +303,10 @@ export function FireflyJars({ d }: { d: SceneData }) {
           <stop offset="1" stopColor="var(--nt-firefly)" stopOpacity={0} />
         </radialGradient>
       </defs>
-      <Sky id={id} hour={d.hour} w={W} h={H} moon={{ x: 356, y: 30, r: 11 }} starsTo={90} />
+      <Sky id={id} hour={d.hour} w={W} h={H} moon={{ x: 356, y: 30, r: 11 }} starsTo={90} t={t} />
       {pines.map((p, i) => (
         <path key={i} d={`M${f(p.x)} ${shelf}L${f(p.x + 9)} ${f(shelf - p.h)}L${f(p.x + 18)} ${shelf}Z`} fill={i % 3 ? "var(--nt-far)" : "var(--nt-near)"} />
       ))}
-      {/* 숲에 흩어진 반딧불 */}
-      {Array.from({ length: 12 }, (_, i) => fly(10 + hash(i * 4.4) * 380, 70 + hash(i * 8.8) * 70, `bg${i}`, 0.35))}
       <rect x={0} y={shelf} width={W} height={H - shelf} fill="var(--nt-ink)" />
       {Array.from({ length: 60 }, (_, i) => {
         const x = i * 6.8 + hash(i) * 4;
@@ -349,10 +321,24 @@ export function FireflyJars({ d }: { d: SceneData }) {
         return (
           <g key={day.day}>
             {n > 0 && <circle cx={f(cx)} cy={shelf - 26} r={f(24 + n * 0.5)} fill={`url(#${id}jarglow)`} opacity={Math.min(1, 0.3 + n / 25)} />}
-            {Array.from({ length: n }, (_, j) => fly(cx - 13 + hash(day.day * 0.37 + j * 1.31) * 26, top + 6 + hash(day.day * 0.71 + j * 2.17) * 44, `f${j}`))}
+            {/* 병 안에서 맴돌며 깜빡인다 (한 마리마다 도는 모양·박자가 다르다) */}
+            {Array.from({ length: n }, (_, j) => {
+              const seed = day.day * 0.37 + j * 1.31;
+              const ph = hash(seed * 1.7);
+              const kx = 1 + (j % 2);
+              const ky = 1 + ((j >> 1) % 2);
+              const x = cx - 10 + hash(seed) * 20 + wave(t, kx, ph) * 2.6;
+              const y = top + 9 + hash(day.day * 0.71 + j * 2.17) * 40 + wave(t, ky, ph + 0.25) * 2.6;
+              return fly(x, y, `f${j}`, t === undefined ? 1 : 0.55 + 0.45 * wave(t, 1 + (j % 3 === 0 ? 1 : 0), hash(seed * 3.3)));
+            })}
+            {/* 오늘 병 — 열린 뚜껑으로 날아오른다 */}
             {today &&
               n > 0 &&
-              [0, 1, 2].map((j) => fly(cx + Math.sin(j * 2.1) * 9 + j * 3, top - 14 - j * 13, `e${j}`))}
+              [0, 1, 2].map((j) => {
+                if (t === undefined) return fly(cx + Math.sin(j * 2.1) * 9 + j * 3, top - 14 - j * 13, `e${j}`);
+                const u = flow(t, 1, j / 3);
+                return fly(cx + 4 + Math.sin(TAU * (u + j / 3)) * 7 + u * 10, top - 4 - u * 62, `e${j}`, Math.sin(Math.PI * u));
+              })}
             <path d={`M${f(cx - 17)} ${top + 8}q0 -4 4 -4h26q4 0 4 4v42q0 4 -4 4h-26q-4 0 -4 -4z`} fill="var(--nt-glass)" fillOpacity={0.06} stroke="var(--nt-glass)" strokeOpacity={0.45} strokeWidth={1} />
             <rect x={f(cx - 12)} y={top - 2} width={24} height={6} fill="var(--nt-glass)" fillOpacity={0.05} stroke="var(--nt-glass)" strokeOpacity={0.4} strokeWidth={0.8} />
             <path d={`M${f(cx - 13)} ${top + 12}v30`} stroke="var(--nt-glass)" strokeOpacity={0.3} strokeWidth={1.6} strokeLinecap="round" />
@@ -372,8 +358,9 @@ export function FireflyJars({ d }: { d: SceneData }) {
 }
 
 // ───────────────────────── 공부 열차 ─────────────────────────
-/** 최근 7일이 객차 7량 — 공부한 만큼 창문에 불이 켜진 밤 열차가 다리를 건넌다. 기관차 바로 뒤가 오늘 */
-export function NightTrain({ d }: { d: SceneData }) {
+/** 최근 7일이 객차 7량 — 공부한 만큼 창문에 불이 켜진 밤 열차가 다리를 건넌다. 기관차 바로 뒤가 오늘.
+ *  움직임: 열차는 제자리, 다리(한 바퀴에 아치 2개)·가까운 언덕(한 바퀴에 한 마디)·물결이 뒤로 흐르고 연기가 뒤로 퍼진다 */
+export function NightTrain({ d, t }: SceneProps) {
   const id = useId().replace(/:/g, "");
   const W = 400;
   const H = 190;
@@ -381,11 +368,20 @@ export function NightTrain({ d }: { d: SceneData }) {
   const days = d.days.slice(-7).reverse(); // 오늘이 앞
   const max = Math.max(1, ...days.map((x) => x.total));
   const litCars = days.filter((x) => x.total > 0).length;
-  const ridge = (seed: number, base: number, amp: number, step: number) => {
-    let p = `M0 ${H}L0 ${base}`;
-    for (let x = 0; x <= W + step; x += step) p += `L${x} ${f(base - hash(seed + x * 0.13) * amp)}`;
+  const far = useMemo(() => {
+    let p = `M0 ${H}L0 104`;
+    for (let x = 0; x <= W + 22; x += 22) p += `L${x} ${f(104 - hash(1 + x * 0.13) * 38)}`;
     return p + `L${W} ${H}Z`;
-  };
+  }, []);
+  // 가까운 언덕: 50마다 같은 모양이 되풀이돼야 한 바퀴 뒤에 이어진다
+  const NEAR = 50;
+  const near = useMemo(() => {
+    let p = `M${-NEAR} ${H}L${-NEAR} 128`;
+    for (let x = -NEAR; x <= W + NEAR; x += 10) p += `L${x} ${f(128 - (6 + hash(7 + (((x % NEAR) + NEAR) % NEAR) * 0.31) * 16))}`;
+    return p + `L${W + NEAR} ${H}Z`;
+  }, []);
+  const go = flow(t, 1); // 0~1
+  const rattle = (i: number) => (t === undefined ? 0 : wave(t, 4, i * 0.13) * 0.35);
   return (
     <svg xmlns="http://www.w3.org/2000/svg" viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full" fontFamily={SANS} role="img" aria-label="공부 열차">
       <defs>
@@ -398,39 +394,74 @@ export function NightTrain({ d }: { d: SceneData }) {
           <stop offset="1" stopColor="var(--nt-glow)" stopOpacity={0} />
         </linearGradient>
       </defs>
-      <Sky id={id} hour={d.hour} w={W} h={H} moon={{ x: 330, y: 34, r: 12 }} starsTo={80} />
-      <path d={ridge(1, 104, 38, 22)} fill="var(--nt-far)" />
-      <path d={ridge(7, 128, 22, 16)} fill="var(--nt-near)" />
+      <Sky id={id} hour={d.hour} w={W} h={H} moon={{ x: 330, y: 34, r: 12 }} starsTo={80} t={t} />
+      <path d={far} fill="var(--nt-far)" />
+      <path d={near} fill="var(--nt-near)" transform={`translate(${f(go * NEAR)} 0)`} />
       {/* 호수와 다리 */}
       <rect x={0} y={rail + 6} width={W} height={H - rail - 6} fill="var(--nt-ink)" opacity={0.85} />
       {days.map((day, i) => {
         if (!day.total) return null;
         const x = 68 + i * 44;
-        return <rect key={`rf${i}`} x={x + 6} y={f(rail + 20 + hash(i) * 14)} width={26} height={1.6} rx={0.8} fill="var(--nt-glow)" opacity={f(0.15 + 0.35 * (day.total / max))} />;
+        return <rect key={`rf${i}`} x={f(x + 6 + wave(t, 2, i * 0.2) * 1.5)} y={f(rail + 20 + hash(i) * 14)} width={26} height={1.6} rx={0.8} fill="var(--nt-glow)" opacity={f(0.15 + 0.35 * (day.total / max))} />;
       })}
+      {Array.from({ length: 4 }, (_, i) => (
+        <path
+          key={`w${i}`}
+          d={`M-60 ${rail + 24 + i * 9}H${W}`}
+          stroke="var(--nt-building-edge)"
+          strokeWidth={0.8}
+          strokeDasharray={`${14 + i * 5} ${26 + i * 7}`}
+          strokeDashoffset={f(-go * (40 + i * 12))}
+          opacity={0.35}
+        />
+      ))}
       <rect x={0} y={rail + 1} width={W} height={5} fill="var(--nt-ink)" />
-      {Array.from({ length: 11 }, (_, i) => (
-        <path key={i} d={`M${i * 40} ${H}V${rail + 18}Q${i * 40 + 20} ${rail + 5} ${i * 40 + 40} ${rail + 18}V${H}`} fill="none" stroke="var(--nt-building-edge)" strokeWidth={4} opacity={0.35} />
-      ))}
+      <g transform={`translate(${f(go * 80 - 40)} 0)`}>
+        {Array.from({ length: 14 }, (_, i) => {
+          const x = (i - 2) * 40;
+          return <path key={i} d={`M${x} ${H}V${rail + 18}Q${x + 20} ${rail + 5} ${x + 40} ${rail + 18}V${H}`} fill="none" stroke="var(--nt-building-edge)" strokeWidth={4} opacity={0.35} />;
+        })}
+        {/* 난간 기둥 */}
+        {Array.from({ length: 28 }, (_, i) => (
+          <rect key={`p${i}`} x={(i - 4) * 20 - 0.6} y={rail - 7} width={1.2} height={8} fill="var(--nt-building-edge)" opacity={0.3} />
+        ))}
+        <path d={`M-80 ${rail - 7}H${W + 80}`} stroke="var(--nt-building-edge)" strokeWidth={0.8} opacity={0.3} />
+      </g>
       <path d={`M0 ${rail}H${W}`} stroke="var(--nt-muted)" strokeWidth={0.8} opacity={0.5} />
-      {/* 연기 */}
-      {[
-        [38, 97, 5, 0.55],
-        [46, 88, 7, 0.45],
-        [57, 80, 9, 0.36],
-        [72, 74, 11, 0.27],
-        [92, 70, 13, 0.18],
-        [116, 68, 15, 0.1],
-      ].map(([x, y, r, o], i) => (
-        <circle key={i} cx={x} cy={y} r={r} fill={`url(#${id}smoke)`} opacity={o} />
-      ))}
+      {/* 연기 — 굴뚝에서 나와 뒤로 퍼지며 옅어진다 */}
+      {t === undefined
+        ? [
+            [38, 97, 5, 0.55],
+            [46, 88, 7, 0.45],
+            [57, 80, 9, 0.36],
+            [72, 74, 11, 0.27],
+            [92, 70, 13, 0.18],
+            [116, 68, 15, 0.1],
+          ].map(([x, y, r, o], i) => <circle key={i} cx={x} cy={y} r={r} fill={`url(#${id}smoke)`} opacity={o} />)
+        : Array.from({ length: 7 }, (_, i) => {
+            const u = flow(t, 1, i / 7);
+            return (
+              <circle
+                key={i}
+                cx={f(37 + u * 95)}
+                cy={f(99 - 34 * Math.sqrt(u) + wave(t, 1, i / 7) * 1.5)}
+                r={f(4 + u * 13)}
+                fill={`url(#${id}smoke)`}
+                opacity={f(0.6 * (1 - u) * Math.min(1, u * 10))}
+              />
+            );
+          })}
       {/* 기관차 */}
-      <polygon points={`24,124 0,${rail - 26} 0,${rail + 4}`} fill={`url(#${id}beam)`} />
-      <path d={`M24 ${rail - 2}V118q0 -6 8 -6h22v${rail - 2 - 112}Z`} fill="var(--nt-train)" />
-      <rect x={50} y={104} width={16} height={rail - 106} rx={2} fill="var(--nt-train-roof)" />
-      <rect x={54} y={109} width={8} height={7} fill="var(--nt-glow)" />
-      <rect x={34} y={102} width={6} height={10} fill="var(--nt-train-roof)" />
-      <circle cx={26} cy={123} r={2.4} fill="var(--nt-glow)" />
+      <polygon points={`24,124 0,${rail - 26} 0,${rail + 4}`} fill={`url(#${id}beam)`} opacity={f(0.85 + 0.15 * wave(t, 2))} />
+      <g transform={`translate(0 ${f(rattle(0))})`}>
+        <path d={`M24 ${rail - 2}V118q0 -6 8 -6h22v${rail - 2 - 112}Z`} fill="var(--nt-train)" />
+        <rect x={50} y={104} width={16} height={rail - 106} rx={2} fill="var(--nt-train-roof)" />
+        <rect x={54} y={109} width={8} height={7} fill="var(--nt-glow)" />
+        <rect x={34} y={102} width={6} height={10} fill="var(--nt-train-roof)" />
+        <circle cx={26} cy={123} r={2.4} fill="var(--nt-glow)" />
+      </g>
+      <Wheel x={33} y={rail - 1} t={t} />
+      <Wheel x={47} y={rail - 1} t={t} />
       {/* 객차 */}
       {days.map((day, i) => {
         const x = 68 + i * 44;
@@ -438,21 +469,23 @@ export function NightTrain({ d }: { d: SceneData }) {
         const k = topIdx(day.by);
         return (
           <g key={day.day}>
-            <rect x={x} y={110} width={41} height={3} rx={1.5} fill="var(--nt-train-roof)" />
-            <rect x={x} y={112} width={41} height={rail - 114} rx={2.5} fill="var(--nt-train)" />
-            {[0, 1, 2, 3].map((j) => {
-              const on = j < lit;
-              const wx = x + 4 + j * 9.2;
-              return (
-                <g key={j}>
-                  {on && <rect x={f(wx - 1.5)} y={114.5} width={9.4} height={11} rx={2.5} fill="var(--nt-glow)" opacity={0.18} />}
-                  <rect x={f(wx)} y={116} width={6.4} height={8} rx={1} fill={on ? "var(--nt-glow)" : "var(--nt-window-off)"} />
-                </g>
-              );
-            })}
-            <rect x={x + 2} y={rail - 6} width={37} height={1.8} fill={k >= 0 ? subjColor(k) : "var(--nt-window-off)"} />
-            <circle cx={x + 9} cy={rail - 1} r={2.4} fill="var(--nt-ink)" />
-            <circle cx={x + 32} cy={rail - 1} r={2.4} fill="var(--nt-ink)" />
+            <g transform={`translate(0 ${f(rattle(i + 1))})`}>
+              <rect x={x} y={110} width={41} height={3} rx={1.5} fill="var(--nt-train-roof)" />
+              <rect x={x} y={112} width={41} height={rail - 114} rx={2.5} fill="var(--nt-train)" />
+              {[0, 1, 2, 3].map((j) => {
+                const on = j < lit;
+                const wx = x + 4 + j * 9.2;
+                return (
+                  <g key={j}>
+                    {on && <rect x={f(wx - 1.5)} y={114.5} width={9.4} height={11} rx={2.5} fill="var(--nt-glow)" opacity={0.18} />}
+                    <rect x={f(wx)} y={116} width={6.4} height={8} rx={1} fill={on ? "var(--nt-glow)" : "var(--nt-window-off)"} />
+                  </g>
+                );
+              })}
+              <rect x={x + 2} y={rail - 6} width={37} height={1.8} fill={k >= 0 ? subjColor(k) : "var(--nt-window-off)"} />
+            </g>
+            <Wheel x={x + 9} y={rail - 1} t={t} />
+            <Wheel x={x + 32} y={rail - 1} t={t} />
             <text x={x + 20.5} y={106} textAnchor="middle" fontSize="7.5" fontWeight={i === 0 ? 800 : 500} fill={i === 0 ? "var(--nt-text)" : "var(--nt-muted)"} {...outline} strokeWidth={2}>
               {day.label}
             </text>
@@ -464,9 +497,22 @@ export function NightTrain({ d }: { d: SceneData }) {
   );
 }
 
+/** 열차 바퀴 — 바큇살이 돈다 */
+function Wheel({ x, y, t }: { x: number; y: number; t?: number }) {
+  const a = -flow(t, 1) * 360;
+  return (
+    <g>
+      <circle cx={x} cy={y} r={2.4} fill="var(--nt-ink)" />
+      <g transform={`rotate(${f(a)} ${x} ${y})`} stroke="var(--nt-muted)" strokeWidth={0.45} opacity={0.6}>
+        <path d={`M${x - 1.9} ${y}H${x + 1.9}M${x} ${y - 1.9}V${y + 1.9}`} />
+      </g>
+    </g>
+  );
+}
+
 // ───────────────────────── 오늘의 달 (2×2) ─────────────────────────
 /** 오늘 공부한 만큼 달이 차오른다 — 최근 평균(없으면 2시간)을 채우면 보름달 */
-export function TodayMoon({ d }: { d: SceneData }) {
+export function TodayMoon({ d, t }: SceneProps) {
   const id = useId().replace(/:/g, "");
   const S = 200;
   const cx = 100;
@@ -494,8 +540,8 @@ export function TodayMoon({ d }: { d: SceneData }) {
           <path d={lit} />
         </clipPath>
       </defs>
-      <Sky id={id} hour={d.hour} w={S} h={S} starsTo={140} />
-      <circle cx={cx} cy={cy} r={r * (full ? 2.1 : 1.8)} fill={`url(#${id}glow)`} />
+      <Sky id={id} hour={d.hour} w={S} h={S} starsTo={140} t={t} />
+      <circle cx={cx} cy={cy} r={f(r * (full ? 2.1 : 1.8) * (1 + 0.04 * wave(t, 1)))} fill={`url(#${id}glow)`} />
       <circle cx={cx} cy={cy} r={r} fill="var(--nt-moon-dark)" stroke="var(--nt-moon)" strokeOpacity={0.25} strokeWidth={0.8} />
       {p > 0.005 && (
         <g>
@@ -511,11 +557,15 @@ export function TodayMoon({ d }: { d: SceneData }) {
       )}
       {/* 구름 */}
       <g fill="var(--nt-far)" opacity={0.92}>
-        <ellipse cx={150} cy={118} rx={26} ry={7} />
-        <ellipse cx={138} cy={112} rx={13} ry={8} />
-        <ellipse cx={158} cy={110} rx={10} ry={7} />
-        <ellipse cx={42} cy={136} rx={22} ry={6} />
-        <ellipse cx={50} cy={131} rx={11} ry={6} />
+        <g transform={`translate(${f(wave(t, 1) * 4)} 0)`}>
+          <ellipse cx={150} cy={118} rx={26} ry={7} />
+          <ellipse cx={138} cy={112} rx={13} ry={8} />
+          <ellipse cx={158} cy={110} rx={10} ry={7} />
+        </g>
+        <g transform={`translate(${f(wave(t, 1, 0.5) * 3)} 0)`}>
+          <ellipse cx={42} cy={136} rx={22} ry={6} />
+          <ellipse cx={50} cy={131} rx={11} ry={6} />
+        </g>
       </g>
       <text x={cx} y={162} textAnchor="middle" fontSize="15" fontWeight={800} fill="var(--nt-text)" {...outline}>
         오늘 {clockHm(d.todaySec)}

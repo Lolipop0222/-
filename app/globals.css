@@ -2787,4 +2787,14 @@ h2 {
   --nt-train-roof: #3b3f78;
   --nt-smoke: #b9b3d6;
   --nt-red: #ff5a5a;
+  /* 후보 풍경 (components/scenes/Candidates.tsx) */
+  --nt-sea: #0c1736;
+  --nt-sea-2: #16285a;
+  --nt-snow: #e8eefc;
+  --nt-fire: #ff7a3d;
+  --nt-aurora-1: #5cf2c2;
+  --nt-aurora-2: #8f7dff;
+  --nt-wax: #f3e6c8;
+  --nt-board: #0e0f1c;
+  --nt-flap: #1c1e33;
 }
