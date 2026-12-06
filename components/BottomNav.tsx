@@ -9,6 +9,7 @@ import { ThemeIcon, type IconSlot } from "@/lib/themeIcons";
 const TABS: { href: string; label: string; slot: IconSlot }[] = [
   { href: "/", label: "홈", slot: "home" },
   { href: "/timer", label: "일품타", slot: "timer" },
+  { href: "/lectures", label: "인강", slot: "lecture" },
   { href: "/words", label: "워마", slot: "words" },
   { href: "/calendar", label: "캘린더", slot: "calendar" },
   { href: "/me", label: "내정보", slot: "me" },
@@ -24,7 +25,7 @@ export default function BottomNav() {
 
   return (
     <nav className="fixed inset-x-0 bottom-0 z-40 mx-auto w-full max-w-md border-t border-line bg-bg/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-lg">
-      <ul className="grid grid-cols-5">
+      <ul className="grid grid-cols-6">
         {TABS.map(({ href, label, slot }) => {
           const active = href === "/" ? pathname === "/" : pathname.startsWith(href);
           return (

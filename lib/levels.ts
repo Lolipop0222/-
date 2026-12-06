@@ -2,7 +2,8 @@
 
 /**
  * 레벨 1~99와 닉네임 테두리. 서버 계산·검사는 supabase/parts/08-levels.sql — 식·숫자를 바꾸면 둘 다 고친다.
- *  - 경험치 = 과목별 공부 시간 합(순위와 같은 기준: 기타·인강 제외, 한 기록 1초~4시간). 과목마다 만렙 시간까지만 센다.
+ *  - 경험치 = 과목별 공부 시간 합(기타 제외, 한 기록 1초~4시간). **인강도 들어간다**(2026-12-06 — 순위·순공 시간에는 안 들어감).
+ *    과목마다 만렙 시간까지만 센다. 과목 레벨도 인강 포함.
  *  - 만렙 시간: 국어·영어·수학 각 500시간, 사회·과학(탐구) 각 300시간, 역사 150시간 → 합계 2,250시간
  *  - 레벨 = 1 + floor(98 × √(경험치 / 2,250시간))
  *  - 보상(LEVEL_REWARDS): 대부분 과목 레벨로 열린다(2026-11-22) — 과목 칭호 10·40·70·99, 과목 테두리 20·60·80, 한정 프로필 30·50·80,
@@ -87,14 +88,15 @@ export const LEVEL_REWARDS: readonly Reward[] = ([
 
 // ───────────────────────── 서버 ─────────────────────────
 
-export type SubjectXp = { subject: RankedSubject; sec: number; cap: number };
+/** sec = 경험치 시간(인강 포함), lectureSec = 그중 인강 (08을 다시 실행하기 전 DB면 0) */
+export type SubjectXp = { subject: RankedSubject; sec: number; cap: number; lectureSec: number };
 export type MyLevel = { level: number; xp: number; maxXp: number; frame: string | null; subjects: SubjectXp[] };
 
 export async function loadMyLevel(): Promise<MyLevel> {
   const { data, error } = await supabase().rpc("my_level");
   if (error) throw error;
   const d = data as { level: number; xp: number; max_xp: number; frame: string | null; subjects: SubjectXp[] };
-  return { level: d.level, xp: Number(d.xp), maxXp: Number(d.max_xp), frame: d.frame, subjects: d.subjects.map((s) => ({ ...s, sec: Number(s.sec), cap: Number(s.cap) })) };
+  return { level: d.level, xp: Number(d.xp), maxXp: Number(d.max_xp), frame: d.frame, subjects: d.subjects.map((s) => ({ subject: s.subject, sec: Number(s.sec), cap: Number(s.cap), lectureSec: Number((s as { lecture_sec?: number }).lecture_sec ?? 0) })) };
 }
 
 /** 'ok' | 'locked' | 'invalid' */

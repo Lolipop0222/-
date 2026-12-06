@@ -12,6 +12,7 @@ import { kstToday } from "@/lib/dday";
 import { hm, hms } from "@/lib/format";
 import { ETC, SUBJECTS, SUBJECT_COLOR, canLecture, detailsFor, missingTrackFor, type Subject } from "@/lib/subjects";
 import { usePlanner } from "@/lib/usePlanner";
+import { addLectures, loadLogs, useActiveCourses } from "@/lib/lectures";
 
 /**
  * 공부 타이머. 시작·정지는 서버 시각으로 기록된다 (components/StudyProvider.tsx).
@@ -28,6 +29,10 @@ export default function StudyTimer() {
   const [pickedDetail, setPickedDetail] = useState<string | null>(null); // 세부 항목 (계열에 따라 목록이 다름)
   const [pickedLecture, setPickedLecture] = useState(false); // 인강 — 공부 합계·순위 제외
   const [taskId, setTaskId] = useState<string | null>(null); // 연결할 플래너 과제
+  const [courseId, setCourseId] = useState<string | null>(null); // 인강을 이어 붙일 커리 (인강 탭, lib/lectures.ts)
+  const [askCourse, setAskCourse] = useState<string | null>(null); // 방금 끝낸 인강 → "몇 강 들었나요?"
+  const [asked, setAsked] = useState<string | null>(null);
+  const courses = useActiveCourses();
   const [today, setToday] = useState<string | null>(null);
   useEffect(() => {
     const id = setTimeout(() => setToday(kstToday()), 0);
@@ -47,7 +52,34 @@ export default function StudyTimer() {
   function pickSubject(s: Subject) {
     setPicked(s);
     setPickedDetail(null);
+    setCourseId(null);
     if (!canLecture(s)) setPickedLecture(false);
+  }
+
+  const subjectCourses = courses.filter((c) => c.subject === picked);
+  const pickedCourse = pickedLecture ? (subjectCourses.find((c) => c.id === courseId) ?? null) : null;
+  const askedCourse = courses.find((c) => c.id === askCourse) ?? null;
+  const runningCourse = courses.find((c) => c.id === study.running?.course_id) ?? null;
+
+  async function stop() {
+    const r = study.running;
+    await study.stop();
+    if (r?.lecture && r.course_id) {
+      setAskCourse(r.course_id);
+      setAsked(null);
+    }
+  }
+
+  async function logLectures(n: number) {
+    if (!askCourse) return;
+    try {
+      const day = kstToday();
+      await addLectures(await loadLogs(), askCourse, day, n);
+      setAsked(`${n}강 기록했어요`);
+    } catch {
+      setAsked("기록하지 못했어요 — 인강 탭에서 적어 주세요");
+    }
+    setTimeout(() => setAskCourse(null), 1800);
   }
 
   function pickTask(id: string | null) {
@@ -144,8 +176,31 @@ export default function StudyTimer() {
           )}
         </div>
       )}
+      {/* 인강이면 커리 고르기 (인강 탭에서 등록한 커리 — 들은 시간이 그 커리에 쌓인다) */}
+      {!running && pickedLecture && canLecture(picked) && subjectCourses.length > 0 && (
+        <div className="no-scrollbar -mx-5 mt-3 flex gap-2 overflow-x-auto px-5" aria-label="커리">
+          <TaskChip active={courseId === null} onClick={() => setCourseId(null)} label="커리 없이" />
+          {subjectCourses.map((c) => (
+            <TaskChip
+              key={c.id}
+              active={courseId === c.id}
+              onClick={() => {
+                setCourseId(c.id);
+                if (c.detail) setPickedDetail(c.detail);
+              }}
+              label={c.title}
+              color={SUBJECT_COLOR[c.subject]}
+            />
+          ))}
+        </div>
+      )}
       {!running && pickedLecture && canLecture(picked) && (
-        <p className="mt-2 text-[12px] text-faint">인강은 TIMETABLE에는 표시되지만 총 공부 시간·순위에는 들어가지 않아요.</p>
+        <p className="mt-2 text-[12px] text-faint">
+          인강은 TIMETABLE에 표시되고 레벨 경험치에 들어가요. 총 공부 시간·순위에는 안 들어가요.{" "}
+          <Link href="/lectures" className="font-semibold text-muted underline underline-offset-2">
+            인강 탭
+          </Link>
+        </p>
       )}
 
       {/* 큰 숫자 */}
@@ -155,6 +210,7 @@ export default function StudyTimer() {
           {detail && <span> · {detail}</span>}
           {lecture && <span className="text-muted"> · 인강</span>}
           {running && runningTask && <span className="text-muted"> · {runningTask.title}</span>}
+          {running && runningCourse && <span className="text-muted"> · {runningCourse.title}</span>}
         </p>
         {scene ? (
           <>
@@ -189,7 +245,7 @@ export default function StudyTimer() {
       <div className="flex justify-center">
         {running ? (
           <button
-            onClick={() => study.stop()}
+            onClick={stop}
             disabled={study.busy}
             aria-label="정지"
             className="timer-btn is-stop grid size-24 place-items-center rounded-full bg-danger text-bg shadow-[0_0_0_10px_var(--danger-soft)] active:scale-95 disabled:opacity-50"
@@ -198,7 +254,14 @@ export default function StudyTimer() {
           </button>
         ) : (
           <button
-            onClick={() => study.start(picked, { taskId, detail: details.includes(pickedDetail ?? "") ? pickedDetail : null, lecture: pickedLecture && canLecture(picked) })}
+            onClick={() =>
+              study.start(picked, {
+                taskId,
+                detail: details.includes(pickedDetail ?? "") ? pickedDetail : null,
+                lecture: pickedLecture && canLecture(picked),
+                courseId: pickedCourse?.id ?? null,
+              })
+            }
             disabled={study.busy || !study.ready}
             aria-label="시작"
             className="timer-btn is-start grid size-24 place-items-center rounded-full bg-text text-bg shadow-[0_0_0_10px_color-mix(in_srgb,var(--text)_10%,transparent)] active:scale-95 disabled:opacity-50"
@@ -207,6 +270,29 @@ export default function StudyTimer() {
           </button>
         )}
       </div>
+
+      {/* 방금 끝낸 인강 → 그 커리에 몇 강 들었는지 */}
+      {!running && askedCourse && (
+        <div className="mt-6 rounded-2xl border border-line bg-surface p-4 text-center">
+          {asked ? (
+            <p className="text-[14px] font-semibold text-live">{asked}</p>
+          ) : (
+            <>
+              <p className="text-[14px] font-semibold text-text">「{askedCourse.title}」 몇 강 들었나요?</p>
+              <div className="mt-3 grid grid-cols-5 gap-1.5">
+                {[1, 2, 3, 4].map((n) => (
+                  <button key={n} type="button" onClick={() => logLectures(n)} className="h-10 rounded-xl bg-accent text-[14px] font-bold text-bg active:scale-95">
+                    {n}강
+                  </button>
+                ))}
+                <button type="button" onClick={() => setAskCourse(null)} className="h-10 rounded-xl bg-surface-2 text-[12px] font-semibold text-muted">
+                  나중에
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      )}
 
       {/* 전자기기 금지인 야자 시간 — 끝나고 시간을 직접 적는다 (2026-11-22) */}
       {!running && (

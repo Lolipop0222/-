@@ -14,6 +14,7 @@ import { ETC, SUBJECTS, SUBJECT_COLOR, subjectLabel } from "@/lib/subjects";
 import { MAX_PRESETS, addPreset, deletePreset, loadPresets, type PresetStore, type TimePreset } from "@/lib/timePresets";
 import { addTask, isPlannerMissing, loadTasks, secondsByTask, updateTask, type Task } from "@/lib/planner";
 import { requestTitleCheck } from "@/lib/titles";
+import { addLectures, linkManualSession, loadLogs, useActiveCourses } from "@/lib/lectures";
 import { koreanError } from "@/lib/supabase";
 
 const KST = 9 * 3600_000;
@@ -68,6 +69,10 @@ export default function ManualEntryPage() {
   const [tasks, setTasks] = useState<Task[] | null | "missing">(null);
   const [taskId, setTaskId] = useState<string | null>(null);
   const [markDone, setMarkDone] = useState(false);
+  // 인강 커리 (인강 탭) — 인강을 고르면 커리에 잇고 들은 강 수도 같이 기록
+  const courses = useActiveCourses();
+  const [courseId, setCourseId] = useState<string | null>(null);
+  const [lecCount, setLecCount] = useState(1);
   const [newTask, setNewTask] = useState<string | null>(null);
 
   useEffect(() => {
@@ -247,6 +252,9 @@ export default function ManualEntryPage() {
               ? `${hhmm(Date.parse(clash.started_at))}~${clash.ended_at ? hhmm(Date.parse(clash.ended_at)) : "지금"} ${subjectLabel(clash.subject)} 기록과 겹쳐요`
               : null;
 
+  const lecCourses = choice.lecture && choice.subject ? courses.filter((c) => c.subject === choice.subject) : [];
+  const lecCourse = lecCourses.find((c) => c.id === courseId) ?? null;
+
   async function submit() {
     if (busy || problem || !range || !choice.subject) return;
     setBusy(true);
@@ -261,6 +269,17 @@ export default function ManualEntryPage() {
           return;
         }
       }
+      // 인강 → 커리에 잇고, 들은 강 수를 그날(시작한 날)에 더한다
+      let lecText = "";
+      if (lecCourse) {
+        try {
+          await linkManualSession(new Date(range.s).toISOString(), lecCourse.id);
+          if (lecCount > 0) await addLectures(await loadLogs(), lecCourse.id, new Date(range.s + KST).toISOString().slice(0, 10), lecCount);
+          lecText = lecCount > 0 ? ` 「${lecCourse.title}」에 ${lecCount}강 기록했어요.` : "";
+        } catch (e) {
+          lecText = ` (커리 기록은 못 했어요: ${koreanError(e)})`;
+        }
+      }
       const what = task ? `「${task.title}」` : choice.subject === ETC && etcLabel.trim() ? `기타 · ${etcLabel.trim()}` : subjectLabel(choice.subject, choice.detail, choice.lecture);
       let doneText = "";
       if (task && markDone && !task.done) {
@@ -273,7 +292,7 @@ export default function ManualEntryPage() {
           doneText = " (과제 완료 표시는 플래너에서 해 주세요)";
         }
       }
-      setMsg({ ok: true, text: `${hhmm(range.s)}~${hhmm(range.e)} ${what} ${hm(range.sec)}을 기록했어요.${doneText}` });
+      setMsg({ ok: true, text: `${hhmm(range.s)}~${hhmm(range.e)} ${what} ${hm(range.sec)}을 기록했어요.${doneText}${lecText}` });
       setTaskId(null);
       setMarkDone(false);
       setStart(end);
@@ -408,6 +427,48 @@ export default function ManualEntryPage() {
             <div>
               <Label>과목</Label>
               <SubjectPicker value={choice} onChange={setChoice} track={track} grade={grade} />
+              {lecCourses.length > 0 && (
+                <div className="mt-2 space-y-2 rounded-xl border border-line p-2.5">
+                  <p className="text-[11px] font-semibold text-muted">인강 커리</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setCourseId(null)}
+                      className={`rounded-lg border px-2 py-1 text-[12px] font-semibold ${!lecCourse ? "border-accent bg-accent-soft text-text" : "border-line text-muted"}`}
+                    >
+                      커리 없이
+                    </button>
+                    {lecCourses.map((c) => (
+                      <button
+                        key={c.id}
+                        type="button"
+                        aria-pressed={lecCourse?.id === c.id}
+                        onClick={() => {
+                          setCourseId(c.id);
+                          if (c.detail && !choice.detail) setChoice({ ...choice, detail: c.detail });
+                        }}
+                        className={`max-w-[11rem] truncate rounded-lg border px-2 py-1 text-[12px] font-semibold ${lecCourse?.id === c.id ? "border-accent bg-accent-soft text-text" : "border-line text-muted"}`}
+                      >
+                        {c.title}
+                      </button>
+                    ))}
+                  </div>
+                  {lecCourse && (
+                    <div className="flex items-center justify-between">
+                      <span className="text-[12px] text-muted">들은 강의 수</span>
+                      <span className="flex items-center gap-2">
+                        <button type="button" aria-label="1강 빼기" onClick={() => setLecCount((n) => Math.max(0, n - 1))} className="grid size-8 place-items-center rounded-full bg-surface-2 text-muted">
+                          −
+                        </button>
+                        <span className="num w-10 text-center text-[15px] font-bold">{lecCount}강</span>
+                        <button type="button" aria-label="1강 더하기" onClick={() => setLecCount((n) => Math.min(20, n + 1))} className="grid size-8 place-items-center rounded-full bg-surface-2 text-muted">
+                          +
+                        </button>
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )}
               {choice.subject === ETC && (
                 <div className="mt-2 space-y-1.5">
                   <input

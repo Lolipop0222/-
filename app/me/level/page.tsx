@@ -149,12 +149,13 @@ export default function LevelPage() {
                   <div className="mt-1 h-2 overflow-hidden rounded-full bg-surface-2">
                     <div className="h-full rounded-full" style={{ width: `${Math.min(100, (s.sec / s.cap) * 100)}%`, background: SUBJECT_COLOR[s.subject] }} />
                   </div>
+                  {s.lectureSec > 0 && <p className="num mt-0.5 text-right text-[11px] text-faint">그중 인강 {hm(s.lectureSec)}</p>}
                 </li>
               );
             })}
           </ul>
           <p className="mt-3 rounded-xl bg-surface-2 px-3 py-2 text-[12px] leading-relaxed text-muted">
-            순위와 같은 기준이에요. 기타·인강은 빠지고, 한 번에 4시간 넘게 켜 둔 기록도 빠져요.
+            인강도 경험치가 돼요(순위·순공 시간에는 안 들어가요). 기타와 한 번에 4시간 넘게 켜 둔 기록은 빠져요.
           </p>
         </Card>
 

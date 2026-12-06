@@ -23,6 +23,7 @@ import {
   Bookmark,
   Brush,
   Calculator,
+  Clapperboard,
   CalendarDays,
   CalendarSync,
   Castle,
@@ -53,6 +54,7 @@ import {
   Grid2x2,
   Grid3x3,
   Handshake,
+  Headphones,
   Hexagon,
   Hourglass,
   House,
@@ -62,6 +64,7 @@ import {
   Lamp,
   LibraryBig,
   MapPinned,
+  MonitorPlay,
   Landmark,
   Layers,
   Library,
@@ -84,7 +87,10 @@ import {
   Palette,
   PencilRuler,
   Pi,
+  Presentation,
+  Projector,
   Quote,
+  Radio,
   Recycle,
   Repeat,
   Repeat2,
@@ -112,6 +118,7 @@ import {
   TrendingUp,
   Triangle,
   Trophy,
+  Tv,
   User,
   Users,
   Utensils,
@@ -126,6 +133,7 @@ export type IconSlot =
   // 아래 탭
   | "home"
   | "timer"
+  | "lecture"
   | "words"
   | "calendar"
   | "me"
@@ -157,6 +165,7 @@ export type IconSlot =
 const DEFAULT: Record<IconSlot, LucideIcon> = {
   home: House,
   timer: Timer,
+  lecture: MonitorPlay,
   words: BookOpen,
   calendar: CalendarDays,
   me: User,
@@ -186,6 +195,7 @@ const DEFAULT: Record<IconSlot, LucideIcon> = {
 const BY_THEME: Partial<Record<ThemeId, Partial<Record<IconSlot, LucideIcon>>>> = {
   // 국어 「한지와 먹」 — 붓·두루마리·낙관
   "subj-kor": {
+    lecture: Presentation,
     stats: NotebookPen,
     home: Feather,
     timer: Hourglass,
@@ -205,6 +215,7 @@ const BY_THEME: Partial<Record<ThemeId, Partial<Record<IconSlot, LucideIcon>>>> 
   },
   // 영어 「서재의 밤」 — 서재·회중시계·안경·신문
   "subj-eng": {
+    lecture: Headphones,
     stats: BookMarked,
     home: Library,
     timer: Watch,
@@ -226,6 +237,7 @@ const BY_THEME: Partial<Record<ThemeId, Partial<Record<IconSlot, LucideIcon>>>> 
   },
   // 수학 「청사진」 — 도형·작도·모눈
   "subj-math": {
+    lecture: Projector,
     stats: ChartScatter,
     home: Shapes,
     words: Sigma,
@@ -244,6 +256,7 @@ const BY_THEME: Partial<Record<ThemeId, Partial<Record<IconSlot, LucideIcon>>>> 
   },
   // 과학 「실험실」 — 원자·플라스크·현미경
   "subj-sci": {
+    lecture: Radio,
     stats: Activity,
     home: Atom,
     timer: FlaskConical,
@@ -264,6 +277,7 @@ const BY_THEME: Partial<Record<ThemeId, Partial<Record<IconSlot, LucideIcon>>>> 
   },
   // 사회 「지도첩」 — 지구·나침반·지도
   "subj-soc": {
+    lecture: Tv,
     stats: MapPinned,
     home: Earth,
     timer: Compass,
@@ -285,6 +299,7 @@ const BY_THEME: Partial<Record<ThemeId, Partial<Record<IconSlot, LucideIcon>>>> 
   },
   // 역사 「궁궐의 밤」 — 궁궐·모래시계·두루마리·왕관
   "subj-his": {
+    lecture: Clapperboard,
     stats: LibraryBig,
     home: Castle,
     timer: Hourglass,

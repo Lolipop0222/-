@@ -97,12 +97,16 @@ begin
     'xp', (select xp from level_xp_of(array[v_uid])),
     'level', (select level_from_xp(xp) from level_xp_of(array[v_uid])),
     'subjects', (select coalesce(jsonb_agg(jsonb_build_object('subject', t.subj, 'sec', coalesce(x.sec, 0), 'week_sec', coalesce(x.week, 0),
-                                                              'level', subject_level(coalesce(x.sec, 0), t.subj)) order by t.ord), '[]'::jsonb)
+                                                              'lecture_sec', coalesce(x.lec, 0),
+                                                              'level', subject_level(coalesce(x.sec, 0) + coalesce(x.lec, 0), t.subj)) order by t.ord), '[]'::jsonb)
                  from unnest(array['국어', '영어', '수학', '사회', '과학', '역사']) with ordinality as t(subj, ord)
                  left join lateral (
-                   select sum(s.duration)::bigint as sec, (sum(s.duration) filter (where s.started_at >= v_week))::bigint as week
+                   -- sec·week = 순공(인강 제외), lec = 인강. 과목 레벨은 경험치 기준이라 인강 포함(2026-12-06)
+                   select (sum(s.duration) filter (where not s.lecture))::bigint as sec,
+                          (sum(s.duration) filter (where not s.lecture and s.started_at >= v_week))::bigint as week,
+                          (sum(s.duration) filter (where s.lecture))::bigint as lec
                    from sessions s
-                   where s.user_id = v_uid and s.subject = t.subj and not s.lecture and s.duration between 1 and 14400
+                   where s.user_id = v_uid and s.subject = t.subj and s.duration between 1 and 14400
                  ) x on true),
     'etc_sec', (select coalesce(sum(s.duration), 0)::bigint from sessions s where s.user_id = v_uid and s.subject = '기타' and s.duration between 1 and 14400),
     'lecture_sec', (select coalesce(sum(s.duration), 0)::bigint from sessions s

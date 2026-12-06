@@ -145,6 +145,12 @@ begin
     where s.user_id = p_user and s.subject <> '기타' and not s.lecture
       and (s.duration between 0 and 14400 or (s.ended_at is null and s.started_at > now() - interval '4 hours'))
   ),
+  -- 과목 레벨용 (2026-12-06): 경험치 기준이라 인강도 센다 (08 level_xp_of·subject_level_of와 같게)
+  lvs as (
+    select s.subject, sum(s.duration) as sec from sessions s
+    where s.user_id = p_user and s.subject <> '기타' and s.duration between 1 and 14400
+    group by 1
+  ),
   d as (select ls::date as day, sum(duration) as sec from v group by 1),
   ds as (select ls::date as day, subject, sum(duration) as sec from v group by 1, 2),
   st as (
@@ -192,13 +198,13 @@ begin
     'sub_sci',        coalesce((select sum(duration) from v where subject = '과학'), 0),
     'sub_soc',        coalesce((select sum(duration) from v where subject = '사회'), 0),
     'sub_his',        coalesce((select sum(duration) from v where subject = '역사'), 0),
-    -- 과목 레벨 (과목 칭호용, 2026-11-22)
-    'lv_kor',         subject_level((select sum(duration) from v where subject = '국어'), '국어'),
-    'lv_eng',         subject_level((select sum(duration) from v where subject = '영어'), '영어'),
-    'lv_math',        subject_level((select sum(duration) from v where subject = '수학'), '수학'),
-    'lv_soc',         subject_level((select sum(duration) from v where subject = '사회'), '사회'),
-    'lv_sci',         subject_level((select sum(duration) from v where subject = '과학'), '과학'),
-    'lv_his',         subject_level((select sum(duration) from v where subject = '역사'), '역사'),
+    -- 과목 레벨 (과목 칭호용, 2026-11-22 · 인강 포함 2026-12-06)
+    'lv_kor',         subject_level((select sec from lvs where subject = '국어'), '국어'),
+    'lv_eng',         subject_level((select sec from lvs where subject = '영어'), '영어'),
+    'lv_math',        subject_level((select sec from lvs where subject = '수학'), '수학'),
+    'lv_soc',         subject_level((select sec from lvs where subject = '사회'), '사회'),
+    'lv_sci',         subject_level((select sec from lvs where subject = '과학'), '과학'),
+    'lv_his',         subject_level((select sec from lvs where subject = '역사'), '역사'),
     'wtop_kor',       (exists (select 1 from topsub where subject = '국어'))::int,
     'wtop_eng',       (exists (select 1 from topsub where subject = '영어'))::int,
     'wtop_math',      (exists (select 1 from topsub where subject = '수학'))::int,

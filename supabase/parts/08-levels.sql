@@ -8,7 +8,8 @@
 -- 레벨 (2026-11-09)
 --   경험치 = 과목별 공부 시간의 합. 단, 과목마다 만렙에 필요한 시간까지만 센다:
 --     국어·영어·수학 각 500시간, 사회·과학(탐구) 각 300시간, 역사 150시간 → 합계 2,250시간 = 만렙(99)
---   공부 시간은 순위와 같은 기준: 끝난 기록, 기타·인강 제외, 한 기록 1초~4시간.
+--   공부 시간 기준: 끝난 기록, 기타 제외, 한 기록 1초~4시간. **인강은 경험치에 들어간다**(2026-12-06, 사용자: "인강은 랭킹·순공 시간에는
+--   안 들어가지만 레벨업에는 포함") — 그래서 과목 레벨(테두리·한정 프로필·테마·과목 칭호)도 인강을 센다. 순위·순공·16시간 상한은 그대로 인강 제외.
 --   레벨 = 1 + floor(98 × √(경험치 / 2,250시간)) — 처음엔 빨리 오르고 갈수록 느려진다 (레벨 2는 약 14분, 10은 약 19시간).
 --   앱(lib/levels.ts)도 같은 식으로 계산한다. 바꾸면 둘 다 고친다.
 -- 보상 (사용자가 정한 표, 2026-11-11 · 캐릭터는 2026-11-12에 뺌): 20·50·90 칭호 · 30 프로필 사진 · 60 테마 · 80 닉네임 테두리
@@ -64,11 +65,11 @@ language sql immutable set search_path = public as $$
                     when 'soc' then '사회' when 'sci' then '과학' when 'his' then '역사' end
 $$;
 
--- 한 학생의 과목 레벨 (내부용). 06의 subject_level()·순위와 같은 기준
+-- 한 학생의 과목 레벨 (내부용). 06의 subject_level(), 경험치 기준(인강 포함, 기타 제외, 1초~4시간)
 create or replace function subject_level_of(p_user uuid, p_subject text) returns int
 language sql stable security definer set search_path = public as $$
   select subject_level((select sum(s.duration) from sessions s
-                        where s.user_id = p_user and s.subject = p_subject and not s.lecture and s.duration between 1 and 14400), p_subject)
+                        where s.user_id = p_user and s.subject = p_subject and s.duration between 1 and 14400), p_subject)
 $$;
 
 -- 이 학생이 이 테두리를 쓸 수 있나 (p_level = 그 학생의 전체 레벨). 없는 테두리면 false
@@ -122,8 +123,7 @@ language sql stable security definer set search_path = public as $$
     select s.user_id, s.subject, sum(s.duration)::bigint as sec
     from sessions s
     where s.user_id = any (p_users)
-      and s.subject in ('국어', '영어', '수학', '사회', '과학', '역사')
-      and not s.lecture
+      and s.subject in ('국어', '영어', '수학', '사회', '과학', '역사')  -- 인강 포함 (2026-12-06)
       and s.duration between 1 and 14400
     group by 1, 2
   )
@@ -135,7 +135,8 @@ $$;
 
 -- ───────────────────────── 앱이 부르는 함수 ─────────────────────────
 
--- 내 레벨: {level, xp, max_xp, frame, subjects: [{subject, sec, cap}]} (sec는 만렙 시간까지만 센 값이 아니라 실제 시간)
+-- 내 레벨: {level, xp, max_xp, frame, subjects: [{subject, sec, cap, lecture_sec}]}
+--   sec = 그 과목 경험치 시간(인강 포함, 만렙 시간까지만 센 값이 아니라 실제 시간), lecture_sec = 그중 인강
 create or replace function my_level()
 returns jsonb
 language plpgsql stable security definer set search_path = public as $$
@@ -148,12 +149,13 @@ begin
   if v_uid is null or not exists (select 1 from profiles where id = v_uid) then
     raise exception '로그인이 필요합니다' using errcode = '42501';
   end if;
-  select coalesce(jsonb_agg(jsonb_build_object('subject', subj, 'sec', coalesce(sec, 0), 'cap', level_subject_cap(subj)) order by ord), '[]'::jsonb)
+  select coalesce(jsonb_agg(jsonb_build_object('subject', subj, 'sec', coalesce(sec, 0), 'cap', level_subject_cap(subj),
+                                               'lecture_sec', coalesce(lec, 0)) order by ord), '[]'::jsonb)
     into v_subjects
   from unnest(array['국어', '영어', '수학', '사회', '과학', '역사']) with ordinality as t(subj, ord)
   left join lateral (
-    select sum(s.duration)::bigint as sec from sessions s
-    where s.user_id = v_uid and s.subject = t.subj and not s.lecture and s.duration between 1 and 14400
+    select sum(s.duration)::bigint as sec, (sum(s.duration) filter (where s.lecture))::bigint as lec from sessions s
+    where s.user_id = v_uid and s.subject = t.subj and s.duration between 1 and 14400
   ) x on true;
   select xp into v_xp from level_xp_of(array[v_uid]);
   select name_frame into v_frame from profiles where id = v_uid;

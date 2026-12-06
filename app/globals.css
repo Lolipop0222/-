@@ -2701,3 +2701,13 @@ h2 {
 .src-hatch {
   background: repeating-linear-gradient(45deg, var(--brand-gold) 0 2px, color-mix(in srgb, var(--brand-gold) 55%, transparent) 2px 4px);
 }
+
+/* 인강 탭 진도 고리 (components/lectures/LectureCharts.tsx) */
+.lec-ring {
+  transition: stroke-dasharray 0.6s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lec-ring {
+    transition: none;
+  }
+}

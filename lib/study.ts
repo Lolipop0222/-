@@ -21,6 +21,8 @@ export type StudySession = {
   lecture: boolean;
   /** 직접 입력한 기록 (11-manual.sql, 06 전 DB에는 열이 없어 false) */
   manual?: boolean;
+  /** 인강 기록이 이어 붙은 커리 (12-lectures.sql, 없으면 null) */
+  course_id?: string | null;
 };
 
 /** 공부 합계·순위에 들어가는 기록인지 (기타·인강 제외 — 서버 규칙과 같게) */
@@ -28,6 +30,7 @@ export const isCounted = (s: Pick<StudySession, "subject" | "lecture">) => s.sub
 
 // supabase/schema.sql을 다시 실행하기 전 DB에는 뒤쪽 열이 없을 수 있다 → 앞에서부터 차례로 시도한다
 const COLUMN_SETS = [
+  "id, subject, started_at, ended_at, away_count, duration, task_id, label, detail, lecture, manual, course_id",
   "id, subject, started_at, ended_at, away_count, duration, task_id, label, detail, lecture, manual",
   "id, subject, started_at, ended_at, away_count, duration, task_id, label, detail, lecture",
   "id, subject, started_at, ended_at, away_count, duration, task_id, label",
@@ -58,6 +61,7 @@ function normalizeSession(s: StudySession): StudySession {
     detail: s.detail ?? (raw === "한국사" ? "한국사" : null),
     lecture: !!s.lecture,
     manual: !!s.manual,
+    course_id: s.course_id ?? null,
   };
 }
 
@@ -97,7 +101,8 @@ export function kstWeekStart(t: number): number {
 
 // ── 서버 호출 ──
 
-export type StartOptions = { taskId?: string | null; detail?: string | null; lecture?: boolean };
+/** courseId = 인강을 이어 붙일 커리 (인강일 때만, lib/lectures.ts) */
+export type StartOptions = { taskId?: string | null; detail?: string | null; lecture?: boolean; courseId?: string | null };
 
 export async function startSession(subject: Subject, opts: StartOptions = {}): Promise<StudySession> {
   const sb = supabase();
@@ -116,7 +121,13 @@ export async function startSession(subject: Subject, opts: StartOptions = {}): P
     if (isMissingFunction(error) && !taskId) ({ data, error } = await sb.rpc("start_session", { p_subject: legacy }));
   }
   if (error) throw error;
-  return normalizeSession(data as StudySession);
+  const s = normalizeSession(data as StudySession);
+  // 인강을 커리에 이어 붙인다 (12를 실행하기 전 DB면 조용히 건너뜀)
+  if (opts.courseId && s.lecture) {
+    const r = await sb.rpc("set_session_course", { p_session: s.id, p_course: opts.courseId });
+    if (!r.error && r.data === true) s.course_id = opts.courseId;
+  }
+  return s;
 }
 
 /** endAt: 앱을 벗어난 순간처럼 지금보다 이른 종료 시각 (서버는 줄이는 쪽으로만 반영) */
