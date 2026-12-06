@@ -19,7 +19,7 @@ import org.json.JSONArray;
  * 웹(대품타 화면) → 홈 화면 위젯으로 오늘 공부 정보를 넘기는 다리 (2026-12-06, 갤럭시 탭 위젯).
  * 웹이 Capacitor.Plugins.WidgetBridge.update({...})를 부르면 SharedPreferences에 저장하고 위젯을 다시 그린다.
  * 밤 풍경 위젯: installed()로 놓인 위젯들이 보여 줄 그림 key를 알려 주고("_v": 2 = 움직임·그림 고르기를 아는 APK),
- *   scenes({frames:{city:[base64 PNG × 16]}}) 또는 예전 방식 scenes({images:{city: base64}})로 그림을 받고,
+ *   scenes({frames:{city:[base64 PNG × 32]}}) 또는 예전 방식 scenes({images:{city: base64}})로 그림을 받고,
  *   catalog({items:[{key,title,wide,candidate,path}]})로 위젯 설정 화면에 보일 그림 목록을 받는다.
  * 웹 쪽은 components/WidgetSync.tsx · lib/widget.ts · lib/sceneRaster.ts.
  */

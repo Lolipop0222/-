@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 밤 풍경 위젯 (SceneWidget.java): 웹이 구운 그림 16장을 ViewFlipper가 150ms마다 넘긴다 (한 바퀴 2.4초).
+<!-- 밤 풍경 위젯 (SceneWidget.java): 웹이 구운 그림 32장을 ViewFlipper가 150ms마다 넘긴다 (한 바퀴 4.8초).
      위젯 비율이 조금 달라도 가운데를 꽉 채운다(centerCrop, widget_scene_frame.xml) -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"

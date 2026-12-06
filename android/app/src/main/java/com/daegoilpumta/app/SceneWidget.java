@@ -22,9 +22,9 @@ import org.json.JSONObject;
  * 그림은 웹이 components/scenes/*를 PNG로 구워 WidgetBridge.scenes로 넘긴다 → 앱 화면(통계 「오늘의 풍경」)과 위젯이 똑같다.
  *
  * 움직임 (2026-12-06 이어서, 사용자: "기차가 달리지 않고 반딧불이 움직이지 않아 아쉬워"):
- *   웹이 한 바퀴(2.4초)를 16장으로 구워 넘기면 files/scenes/<key>/f0.png … f15.png 로 저장하고,
+ *   웹이 한 바퀴(4.8초)를 32장으로 구워 넘기면 files/scenes/<key>/f0.png … f31.png 로 저장하고,
  *   ViewFlipper가 150ms마다 한 장씩 넘긴다(화면이 꺼지면 ViewFlipper가 알아서 멈춤).
- *   그림은 비트맵으로 넘기지 않고 FileProvider 주소(content://)로 넘긴다 — 16장을 비트맵으로 넣으면
+ *   그림은 비트맵으로 넘기지 않고 FileProvider 주소(content://)로 넘긴다 — 여러 장을 비트맵으로 넣으면
  *   위젯 갱신 한 번의 크기 제한(1MB 안팎)을 넘기 때문. 런처(홈 화면 앱)에 읽기 권한을 준다.
  *
  * 그림 고르기 (사용자: "위젯은 내가 설정한 통계가 보이도록"): 위젯마다 scene_for_<id>에 고른 그림 key를 저장한다
@@ -57,7 +57,14 @@ public abstract class SceneWidget extends WidgetKit.ArtWidget {
     /** 이 위젯이 보여 줄 그림 key */
     String sceneFor(Context context, int id) {
         String k = prefs(context).getString("scene_for_" + id, null);
-        return k == null || k.isEmpty() ? key() : k;
+        if (k == null || k.isEmpty()) return key();
+        // 앱에서 없어진 그림을 골라 두었으면 이 위젯의 기본 그림으로
+        JSONArray c = catalog(context);
+        for (int i = 0; i < c.length(); i++) {
+            JSONObject o = c.optJSONObject(i);
+            if (o != null && k.equals(o.optString("key"))) return k;
+        }
+        return key();
     }
 
     static void choose(Context context, int id, String key) {
