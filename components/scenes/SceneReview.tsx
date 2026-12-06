@@ -35,7 +35,7 @@ export default function SceneReview() {
   useEffect(() => {
     if (today === null) return;
     let alive = true;
-    loadSessionsSince(dayNoStart(today - 60)).then(
+    loadSessionsSince(dayNoStart(today - 111)).then(
       (s) => alive && setSessions(s),
       (e) => alive && setError(koreanError(e)),
     );
@@ -46,8 +46,10 @@ export default function SceneReview() {
   const running = study.running && !study.running.lecture ? study.running.subject : null;
   const mine = useMemo(() => {
     if (now === null || today === null || !sessions) return null;
-    const days = dailySeries(toRecords(sessions).recs, today - 60, today);
-    return sceneData(days, today, now, running, streaks(days, today).current);
+    // 통계 그림(12주 흐름·추세)까지 그리려고 16주를 읽는다
+    const { recs } = toRecords(sessions);
+    const days = dailySeries(recs, today - 111, today);
+    return sceneData(days, today, now, running, streaks(days, today).current, recs);
   }, [sessions, now, today, running]);
   const data = source === "예시" && now !== null ? sampleSceneData(now) : mine;
 
@@ -58,7 +60,7 @@ export default function SceneReview() {
   return (
     <div className="space-y-4">
       <p className="text-[13px] leading-relaxed text-muted">
-        내 공부로 그린 풍경 {ALL_SCENES.length}장이에요. 안드로이드 앱에서는 홈 화면 위젯을 길게 눌러 「설정」에서 어떤 그림을 띄울지 골라요.
+        내 공부로 그린 풍경과 통계 그래프 {ALL_SCENES.length}장이에요. 안드로이드 앱에서는 홈 화면 위젯을 길게 눌러 「설정」에서 어떤 그림을 띄울지 골라요.
       </p>
       <Segmented items={SOURCES} value={source} onChange={setSource} />
       {error && source === "내 기록" && <ErrorText>{error}</ErrorText>}
@@ -100,7 +102,7 @@ function Item({ s, n, d }: { s: SceneDef; n: number; d: SceneData }) {
   return (
     <figure className="night-scene">
       <div className="overflow-hidden rounded-[22px] border border-line">
-        <AnimatedScene C={s.C} d={d} />
+        {s.still ? <s.C d={d} /> : <AnimatedScene C={s.C} d={d} />}
       </div>
       <figcaption className="mt-1.5 px-1 text-[12px] leading-snug text-muted">
         <b className="font-semibold text-text">

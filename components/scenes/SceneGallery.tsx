@@ -75,8 +75,8 @@ export default function SceneGallery({ sessions, today }: { sessions: StudySessi
           ))}
         </span>
         <span className="min-w-0 flex-1">
-          <b className="block text-[14px] font-semibold">풍경 {MORE.length}장 더 보기</b>
-          <span className="block truncate text-[12px] text-muted">새벽·낮·노을·밤 — 위젯에도 띄울 수 있어요</span>
+          <b className="block text-[14px] font-semibold">위젯 그림 {MORE.length}장 더 보기</b>
+          <span className="block truncate text-[12px] text-muted">새벽·낮·노을·밤 풍경과 통계 그래프 — 위젯에 띄울 수 있어요</span>
         </span>
         <ChevronRight size={18} className="shrink-0 text-faint" />
       </Link>

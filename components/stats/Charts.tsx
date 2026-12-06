@@ -140,9 +140,9 @@ function YGrid({ max, top, bottom, left, right }: { max: number; top: number; bo
   );
 }
 
-function Svg({ h, children, label }: { h: number; children: ReactNode; label: string }) {
+function Svg({ h, children, label, w = W }: { h: number; children: ReactNode; label: string; w?: number }) {
   return (
-    <svg viewBox={`0 0 ${W} ${h}`} className="block h-auto w-full" role="img" aria-label={label}>
+    <svg viewBox={`0 0 ${w} ${h}`} className="block h-auto w-full" role="img" aria-label={label}>
       {children}
     </svg>
   );
@@ -150,7 +150,7 @@ function Svg({ h, children, label }: { h: number; children: ReactNode; label: st
 
 // ───────────────────────── 날짜별 누적 막대 ─────────────────────────
 /** 날짜별(기간이 길면 주별) 과목 누적 막대 + 평균선 */
-export function DailyStack({ days, t }: { days: DayStat[]; t: ChartTheme }) {
+export function DailyStack({ days, t, w = W }: { days: DayStat[]; t: ChartTheme; w?: number }) {
   const id = useId().replace(/:/g, "");
   // 62일보다 길면 주 단위로 묶는다
   const weekly = days.length > 62;
@@ -165,7 +165,7 @@ export function DailyStack({ days, t }: { days: DayStat[]; t: ChartTheme }) {
       }, [])
     : days;
   const H = 170;
-  const [left, right, top, bottom] = [30, W - 6, 10, H - 22];
+  const [left, right, top, bottom] = [30, w - 6, 10, H - 22];
   const max = niceMax(Math.max(3600, ...groups.map((g) => g.total)));
   const n = groups.length;
   const slot = (right - left) / n;
@@ -174,7 +174,7 @@ export function DailyStack({ days, t }: { days: DayStat[]; t: ChartTheme }) {
   const yOf = (v: number) => bottom - (v / max) * (bottom - top);
   const every = Math.max(1, Math.ceil(n / 7));
   return (
-    <Svg h={H} label={weekly ? "주별 공부 시간 막대그래프" : "날짜별 공부 시간 막대그래프"}>
+    <Svg w={w} h={H} label={weekly ? "주별 공부 시간 막대그래프" : "날짜별 공부 시간 막대그래프"}>
       <Defs id={id} />
       <YGrid max={max} top={top} bottom={bottom} left={left} right={right} />
       {groups.map((g, i) => {
@@ -506,10 +506,10 @@ export function Heatmap({ days, t }: { days: DayStat[]; t: ChartTheme }) {
 }
 
 // ───────────────────────── 주별 추세 + 4주 이동 평균 ─────────────────────────
-export function WeeklyTrend({ weeks, t }: { weeks: { week: number; total: number; avg4: number | null }[]; t: ChartTheme }) {
+export function WeeklyTrend({ weeks, t, w = W }: { weeks: { week: number; total: number; avg4: number | null }[]; t: ChartTheme; w?: number }) {
   const id = useId().replace(/:/g, "");
   const H = 160;
-  const [left, right, top, bottom] = [30, W - 8, 16, H - 20];
+  const [left, right, top, bottom] = [30, w - 8, 16, H - 20];
   const max = niceMax(Math.max(3600, ...weeks.map((w) => w.total)));
   const slot = (right - left) / weeks.length;
   const bw = slot * 0.5;
@@ -517,7 +517,7 @@ export function WeeklyTrend({ weeks, t }: { weeks: { week: number; total: number
   const yOf = (v: number) => bottom - (v / max) * (bottom - top);
   const pts = weeks.map((w, i) => (w.avg4 == null ? null : ([xc(i), yOf(w.avg4)] as [number, number]))).filter((p): p is [number, number] => !!p);
   return (
-    <Svg h={H} label="주별 공부 시간과 4주 이동 평균">
+    <Svg w={w} h={H} label="주별 공부 시간과 4주 이동 평균">
       <Defs id={id} />
       <YGrid max={max} top={top} bottom={bottom} left={left} right={right} />
       {weeks.map((w, i) => (

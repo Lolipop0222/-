@@ -5,7 +5,7 @@ import { useAuth } from "@/components/AuthProvider";
 import { useStudy } from "@/components/StudyProvider";
 import { daysUntil, ddayLabel, kstToday } from "@/lib/dday";
 import { dayToYmd } from "@/lib/lectures";
-import { WEEKDAYS, dailySeries, kstDayNo, streaks, toRecords, weekdayOf, type DayStat } from "@/lib/stats";
+import { WEEKDAYS, dailySeries, kstDayNo, streaks, toRecords, weekdayOf, type DayStat, type Rec } from "@/lib/stats";
 import { loadSessionsSince } from "@/lib/study";
 import { RANKED_SUBJECTS } from "@/lib/subjects";
 import { supabase } from "@/lib/supabase";
@@ -29,7 +29,7 @@ export default function WidgetSync() {
 }
 
 /** 그래프 위젯용 날짜별 합계 (16주). 10분마다 또는 공부 기록이 바뀌면 다시 읽는다 */
-type Daily = { at: number; version: number; days: DayStat[] };
+type Daily = { at: number; version: number; days: DayStat[]; recs: Rec[] };
 
 function Sync() {
   const study = useStudy();
@@ -68,15 +68,16 @@ function Sync() {
       // 그래프 위젯: 16주 날짜별 합계
       const from = monday - 15 * 7;
       let days: DayStat[] | null = null;
+      let recs: Rec[] = [];
       const c = daily.current;
-      if (c && now - c.at < 10 * 60_000 && c.version === study.version && c.days[c.days.length - 1]?.day === dayNo) days = c.days;
+      if (c && now - c.at < 10 * 60_000 && c.version === study.version && c.days[c.days.length - 1]?.day === dayNo) ({ days, recs } = c);
       else {
         try {
-          const { recs } = toRecords(await loadSessionsSince(from * 86400_000 - 9 * 3600_000));
+          recs = toRecords(await loadSessionsSince(from * 86400_000 - 9 * 3600_000)).recs;
           days = dailySeries(recs, from, dayNo);
-          daily.current = { at: now, version: study.version, days };
+          daily.current = { at: now, version: study.version, days, recs };
         } catch {
-          days = c?.days[c.days.length - 1]?.day === dayNo ? c.days : null;
+          if (c?.days[c.days.length - 1]?.day === dayNo) ({ days, recs } = c);
         }
       }
       const graph = days
@@ -124,7 +125,7 @@ function Sync() {
         }
         if (keys.length) {
           const runSubj = running && !running.lecture && running.subject !== "기타" ? running.subject : null;
-          const sd = sceneData(days, dayNo, now, runSubj, streaks(days, dayNo).current);
+          const sd = sceneData(days, dayNo, now, runSubj, streaks(days, dayNo).current, recs);
           // 공부 중이면 5분 단위로만 다시 굽는다 (움직임 여러 장은 무거워서)
           const sig = JSON.stringify([keys, version, px, sd.hour, sd.running, Math.round(s.todaySec / (runSubj ? 300 : 60)), sd.days.map((x) => Math.round(x.total / 60))]);
           if (sig !== sceneSig.current) {

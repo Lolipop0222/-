@@ -717,7 +717,7 @@ function SnowGlobe({ d, t }: P) {
 }
 
 /** mood = 그림의 시간대 (검토 화면에서 묶어 보여 줌). night = 지금 시각 따라 하늘이 바뀌는 밤 풍경 */
-export type Mood = "dawn" | "day" | "dusk" | "night";
+export type Mood = "dawn" | "day" | "dusk" | "night" | "stats";
 export type MoreSceneDef = { key: string; title: string; note: string; wide: boolean; path: string; mood: Mood; C: ComponentType<{ d: SceneData; t?: number }> };
 
 export const MORE_SCENES: MoreSceneDef[] = [

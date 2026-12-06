@@ -47,15 +47,14 @@ function byWeek(days: DayStat[]): DayStat[] {
 const NICE_MIN = [5, 10, 15, 20, 30, 60, 90, 120, 180, 240, 360, 480, 600];
 
 /** 건물 하나 = 하루(긴 기간은 한 주), 불 켜진 창문 하나 = 정해진 분만큼, 창문 색 = 과목 */
-export function StudyCity({ days, today }: { days: DayStat[]; today: number }) {
+export function StudyCity({ days, today, w = W, h: H = 230 }: { days: DayStat[]; today: number; w?: number; h?: number }) {
   const id = useId().replace(/:/g, "");
   const weekly = days.length > 31;
   const units = weekly ? byWeek(days) : days;
   const n = units.length;
-  const H = 230;
   const ground = H - 22;
   const sky = 34;
-  const slot = (W - 12) / n;
+  const slot = (w - 12) / n;
   const bw = Math.max(4, slot * 0.78);
   const cols = Math.max(1, Math.min(4, Math.floor((bw - 2) / 4.2)));
   const cell = 5.6;
@@ -63,25 +62,25 @@ export function StudyCity({ days, today }: { days: DayStat[]; today: number }) {
   const max = Math.max(1, ...units.map((u) => u.total));
   const need = max / 60 / (cols * rowsMax);
   const unit = NICE_MIN.find((m) => m >= need) ?? Math.ceil(need / 60) * 60; // 창문 하나 = unit분
-  const stars = Array.from({ length: 26 }, (_, i) => ({ x: 6 + hash(i * 3.1) * (W - 12), y: 6 + hash(i * 7.7) * (ground - 80), r: 0.4 + hash(i * 1.3) * 0.9 }));
+  const stars = Array.from({ length: 26 }, (_, i) => ({ x: 6 + hash(i * 3.1) * (w - 12), y: 6 + hash(i * 7.7) * (ground - 80), r: 0.4 + hash(i * 1.3) * 0.9 }));
   const every = Math.max(1, Math.ceil(n / 7));
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full" role="img" aria-label="공부 도시">
+    <svg viewBox={`0 0 ${w} ${H}`} className="block h-auto w-full" role="img" aria-label="공부 도시">
       <defs>
         <linearGradient id={`${id}sky`} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stopColor="var(--accent)" stopOpacity={0.16} />
           <stop offset="1" stopColor="var(--accent)" stopOpacity={0} />
         </linearGradient>
         <mask id={`${id}moon`}>
-          <circle cx={W - 34} cy={26} r={11} fill="white" />
-          <circle cx={W - 29} cy={22} r={10} fill="black" />
+          <circle cx={w - 34} cy={26} r={11} fill="white" />
+          <circle cx={w - 29} cy={22} r={10} fill="black" />
         </mask>
       </defs>
-      <rect x={0} y={0} width={W} height={ground} rx={8} fill={`url(#${id}sky)`} />
+      <rect x={0} y={0} width={w} height={ground} rx={8} fill={`url(#${id}sky)`} />
       {stars.map((s, i) => (
         <circle key={i} cx={f(s.x)} cy={f(s.y)} r={f(s.r)} fill="var(--faint)" />
       ))}
-      <circle cx={W - 34} cy={26} r={11} fill="var(--brand-gold)" mask={`url(#${id}moon)`} />
+      <circle cx={w - 34} cy={26} r={11} fill="var(--brand-gold)" mask={`url(#${id}moon)`} />
       {units.map((u, i) => {
         const lit = Math.round(u.total / 60 / unit);
         const rows = Math.max(1, Math.ceil(lit / cols));
@@ -136,7 +135,7 @@ export function StudyCity({ days, today }: { days: DayStat[]; today: number }) {
           </g>
         );
       })}
-      <rect x={0} y={ground} width={W} height={1.2} fill="var(--muted)" opacity={0.6} />
+      <rect x={0} y={ground} width={w} height={1.2} fill="var(--muted)" opacity={0.6} />
       <text x={8} y={14} fontSize="8.5" fill="var(--muted)">
         창문 하나 = {unit >= 60 ? `${unit / 60}시간` : `${unit}분`}
       </text>
@@ -148,7 +147,7 @@ export function StudyCity({ days, today }: { days: DayStat[]; today: number }) {
 const BARS = 96;
 
 /** 이 기간 전체를 한 곡처럼 — 시간 순서대로 공부한 양이 소리 크기. 막대 색 = 그 구간에 가장 많이 한 과목 */
-export function StudyWave({ recs, from, to }: { recs: Rec[]; from: number; to: number }) {
+export function StudyWave({ recs, from, to, w = W }: { recs: Rec[]; from: number; to: number; w?: number }) {
   const H = 184;
   const mid = 84;
   const amp = 58;
@@ -171,12 +170,12 @@ export function StudyWave({ recs, from, to }: { recs: Rec[]; from: number; to: n
   const sm = tot.map((v, i) => (v * 2 + (tot[i - 1] ?? v) * 0.5 + (tot[i + 1] ?? v) * 0.5) / 3);
   const max = Math.max(1, ...sm);
   const peak = sm.indexOf(Math.max(...sm));
-  const bw = (W - 12) / BARS;
+  const bw = (w - 12) / BARS;
   const sum = tot.reduce((a, b) => a + b, 0);
   const peakDay = Math.floor((t0 + (peak + 0.5) * bin + KST) / DAY);
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full" role="img" aria-label="공부 음파">
-      <path d={`M6 ${mid}H${W - 6}`} stroke="var(--line)" strokeWidth={0.6} />
+    <svg viewBox={`0 0 ${w} ${H}`} className="block h-auto w-full" role="img" aria-label="공부 음파">
+      <path d={`M6 ${mid}H${w - 6}`} stroke="var(--line)" strokeWidth={0.6} />
       {sm.map((v, i) => {
         const top = topSubject(vals[i]);
         const h = v > 0 ? Math.max(1.5, Math.pow(v / max, 0.7) * amp) : 0.8;
@@ -186,7 +185,7 @@ export function StudyWave({ recs, from, to }: { recs: Rec[]; from: number; to: n
       {sum > 0 && (
         <g>
           <path d={`M${f(6 + (peak + 0.5) * bw)} ${f(mid - amp - 6)}l-3 -5h6z`} fill="var(--text)" />
-          <text x={f(Math.min(W - 40, Math.max(40, 6 + (peak + 0.5) * bw)))} y={f(mid - amp - 14)} textAnchor="middle" fontSize="8" fill="var(--text)">
+          <text x={f(Math.min(w - 40, Math.max(40, 6 + (peak + 0.5) * bw)))} y={f(mid - amp - 14)} textAnchor="middle" fontSize="8" fill="var(--text)">
             최고조 · {dayLabel(peakDay)}
           </text>
         </g>
@@ -195,13 +194,13 @@ export function StudyWave({ recs, from, to }: { recs: Rec[]; from: number; to: n
       <g transform={`translate(0 ${H - 34})`}>
         <circle cx={16} cy={12} r={9} fill="var(--accent)" />
         <path d="M13.5 7.8v8.4l7-4.2z" fill="var(--bg)" />
-        <rect x={32} y={10.8} width={W - 40} height={2.4} rx={1.2} fill="var(--line)" />
-        <rect x={32} y={10.8} width={W - 40} height={2.4} rx={1.2} fill="var(--accent)" opacity={0.85} />
-        <circle cx={W - 8} cy={12} r={3.6} fill="var(--text)" />
+        <rect x={32} y={10.8} width={w - 40} height={2.4} rx={1.2} fill="var(--line)" />
+        <rect x={32} y={10.8} width={w - 40} height={2.4} rx={1.2} fill="var(--accent)" opacity={0.85} />
+        <circle cx={w - 8} cy={12} r={3.6} fill="var(--text)" />
         <text x={32} y={28} fontSize="8" fill="var(--faint)">
           {dayLabel(from)}
         </text>
-        <text x={W - 8} y={28} textAnchor="end" fontSize="8" fill="var(--faint)">
+        <text x={w - 8} y={28} textAnchor="end" fontSize="8" fill="var(--faint)">
           {hmText(sum)} · 오늘
         </text>
       </g>

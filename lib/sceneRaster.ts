@@ -19,7 +19,7 @@ import type { SceneData } from "@/lib/scenes";
 
 function varResolver(): { resolve: (markup: string) => string; done: () => void } {
   const probe = document.createElement("div");
-  probe.className = "night-scene";
+  probe.className = "night-scene stat-scene"; // 통계 그림(StatScenes)의 --text·--accent 등도 고정 색으로
   probe.style.display = "none";
   document.body.appendChild(probe);
   const cs = getComputedStyle(probe);
@@ -67,6 +67,7 @@ const ANIM_MAX_PIXELS = 420_000;
 export async function renderSceneFrames(key: string, data: SceneData, frames = SCENE_FRAMES, px?: [number, number]): Promise<string[]> {
   const scene = sceneByKey(key);
   if (!scene) return [];
+  if (scene.still) frames = 1; // 통계 그림은 움직임이 없다 — 선명한 PNG 한 장
   const anim = frames > 1;
   let [w, h] = scene.wide ? (anim ? [576, 274] : [900, 428]) : anim ? [336, 336] : [500, 500];
   if (px) {

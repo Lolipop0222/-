@@ -2848,3 +2848,22 @@ h2 {
   --dy-skin: #f2c9a0;
   --dy-hair: #3a2b25;
 }
+
+/*
+ * 통계 그림 (2026-12-06, components/scenes/StatScenes.tsx — 통계 그래프를 위젯 그림으로).
+ * 그래프가 쓰는 테마 토큰을 밤색으로 고정 — 모든 테마에서 같은 그림, 위젯 그림도 이 값으로 굽는다(lib/sceneRaster.ts).
+ * 과목 색(--s-*)은 바깥 .night-scene 값을 쓴다.
+ */
+.stat-scene {
+  --bg: #0a0d22;
+  --surface: #171b3a;
+  --surface-2: #262b52;
+  --line: #333a68;
+  --text: #f6eedb;
+  --muted: #a9a4c8;
+  --faint: #7a7ea6;
+  --accent: #ffd27a;
+  --brand-gold: #e6b84a;
+  --danger: #ff5a5a;
+  --live: #3ddc84;
+}

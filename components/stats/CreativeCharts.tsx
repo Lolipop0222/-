@@ -32,55 +32,65 @@ function Mark({ x, y, r, fill, opacity, t }: { x: number; y: number; r: number; 
 }
 
 // ───────────────────────── 공부 리듬: 요일 × 시간 ─────────────────────────
-export function RhythmGrid({ grid, t }: { grid: number[][]; t: ChartTheme }) {
+/** 가장 많이 공부한 요일·시간 칸 */
+export function rhythmPeak(grid: number[][]): { wd: number; h: number; max: number } {
+  let peak = { wd: 0, h: 0, max: 0 };
+  grid.forEach((row, wd) =>
+    row.forEach((v, h) => {
+      if (v > peak.max) peak = { wd, h, max: v };
+    }),
+  );
+  return peak;
+}
+
+/** 요일 × 시간 점 격자 (그림만 — 위젯 그림에도 쓴다) */
+export function RhythmSvg({ grid, t }: { grid: number[][]; t: ChartTheme }) {
   const left = 18;
   const top = 14;
   const cw = (W - left - 4) / 24;
   const ch = 17;
   const H = top + ch * 7 + 6;
-  let max = 0;
-  let peak = { wd: 0, h: 0 };
-  grid.forEach((row, wd) =>
-    row.forEach((v, h) => {
-      if (v > max) {
-        max = v;
-        peak = { wd, h };
-      }
-    }),
+  const { max, ...peak } = rhythmPeak(grid);
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full" role="img" aria-label="요일과 시간대별 공부 리듬">
+      {[0, 6, 12, 18].map((h) => (
+        <text key={h} x={f(left + cw * h + cw / 2)} y={9} textAnchor="middle" fontSize="8" fill="var(--faint)">
+          {h}시
+        </text>
+      ))}
+      {grid.map((row, wd) => (
+        <g key={wd}>
+          <text x={left - 6} y={f(top + ch * wd + ch / 2 + 3)} textAnchor="end" fontSize="8.5" fill={wd >= 5 ? "var(--accent)" : "var(--faint)"}>
+            {WEEKDAYS[wd]}
+          </text>
+          {row.map((v, h) => {
+            const cx = left + cw * h + cw / 2;
+            const cy = top + ch * wd + ch / 2;
+            const k = max ? v / max : 0;
+            return (
+              <g key={h}>
+                <circle cx={f(cx)} cy={f(cy)} r={1} fill="var(--line)" />
+                {v > 0 && <Mark x={cx} y={cy} r={1.6 + Math.sqrt(k) * (Math.min(cw, ch) / 2 - 1.2)} fill="var(--accent)" opacity={0.28 + 0.72 * k} t={t} />}
+              </g>
+            );
+          })}
+        </g>
+      ))}
+      {max > 0 && (
+        <circle cx={f(left + cw * peak.h + cw / 2)} cy={f(top + ch * peak.wd + ch / 2)} r={f(Math.min(cw, ch) / 2 + 1.5)} fill="none" stroke="var(--text)" strokeWidth={1} strokeDasharray="2 1.5" />
+      )}
+    </svg>
   );
+}
+
+export function RhythmGrid({ grid, t }: { grid: number[][]; t: ChartTheme }) {
+  const peak = rhythmPeak(grid);
   return (
     <div>
-      <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full" role="img" aria-label="요일과 시간대별 공부 리듬">
-        {[0, 6, 12, 18].map((h) => (
-          <text key={h} x={f(left + cw * h + cw / 2)} y={9} textAnchor="middle" fontSize="8" fill="var(--faint)">
-            {h}시
-          </text>
-        ))}
-        {grid.map((row, wd) => (
-          <g key={wd}>
-            <text x={left - 6} y={f(top + ch * wd + ch / 2 + 3)} textAnchor="end" fontSize="8.5" fill={wd >= 5 ? "var(--accent)" : "var(--faint)"}>
-              {WEEKDAYS[wd]}
-            </text>
-            {row.map((v, h) => {
-              const cx = left + cw * h + cw / 2;
-              const cy = top + ch * wd + ch / 2;
-              const k = max ? v / max : 0;
-              return (
-                <g key={h}>
-                  <circle cx={f(cx)} cy={f(cy)} r={1} fill="var(--line)" />
-                  {v > 0 && <Mark x={cx} y={cy} r={1.6 + Math.sqrt(k) * (Math.min(cw, ch) / 2 - 1.2)} fill="var(--accent)" opacity={0.28 + 0.72 * k} t={t} />}
-                </g>
-              );
-            })}
-          </g>
-        ))}
-        {max > 0 && (
-          <circle cx={f(left + cw * peak.h + cw / 2)} cy={f(top + ch * peak.wd + ch / 2)} r={f(Math.min(cw, ch) / 2 + 1.5)} fill="none" stroke="var(--text)" strokeWidth={1} strokeDasharray="2 1.5" />
-        )}
-      </svg>
-      {max > 0 && (
+      <RhythmSvg grid={grid} t={t} />
+      {peak.max > 0 && (
         <p className="mt-1 text-[12px] text-muted">
-          가장 뜨거운 시간: <b className="text-text">{WEEKDAYS[peak.wd]}요일 {peak.h}시</b> (이 기간 합계 {hmText(max)})
+          가장 뜨거운 시간: <b className="text-text">{WEEKDAYS[peak.wd]}요일 {peak.h}시</b> (이 기간 합계 {hmText(peak.max)})
         </p>
       )}
     </div>
@@ -218,9 +228,9 @@ export function Constellation({ recs, t }: { recs: Rec[]; t: ChartTheme }) {
 
 // ───────────────────────── 과목 흐름 (강줄기) ─────────────────────────
 /** 주별 과목 구성을 가운데 기준으로 쌓은 부드러운 띠 — 어떤 과목이 불어나고 줄어드는지 */
-export function SubjectStream({ weeks }: { weeks: { week: number; by: BySubject; total: number }[] }) {
+export function SubjectStream({ weeks, w = W }: { weeks: { week: number; by: BySubject; total: number }[]; w?: number }) {
   const H = 170;
-  const [left, right, top, bottom] = [6, W - 6, 10, H - 20];
+  const [left, right, top, bottom] = [6, w - 6, 10, H - 20];
   const mid = (top + bottom) / 2;
   const n = weeks.length;
   const max = Math.max(3600, ...weeks.map((w) => w.total));
@@ -249,7 +259,7 @@ export function SubjectStream({ weeks }: { weeks: { week: number; by: BySubject;
   };
   const every = Math.max(1, Math.ceil(n / 6));
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full" role="img" aria-label="주별 과목 흐름">
+    <svg viewBox={`0 0 ${w} ${H}`} className="block h-auto w-full" role="img" aria-label="주별 과목 흐름">
       <path d={`M${left} ${mid}H${right}`} stroke="var(--line)" strokeDasharray="2 4" />
       {bands.map((b, k) => {
         if (!b.some((p) => p.y1 - p.y0 > 0.3)) return null;
