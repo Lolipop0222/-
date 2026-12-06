@@ -52,10 +52,13 @@ jobs:
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_BASE64 }}
         run: |
+          set -o pipefail
           if [ -n "$KEYSTORE_B64" ]; then
-            mkdir -p ~/.android
-            echo "$KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
-            echo "고정 서명 키를 씁니다"
+            echo "$KEYSTORE_B64" | tr -d ' \r\n' | base64 -d > "$RUNNER_TEMP/daepumta.keystore"
+            # 키가 제대로 풀렸는지 (비밀번호·alias까지) 확인하고, 인증서 지문을 남겨 둔다 — 빌드 뒤 APK와 비교
+            keytool -exportcert -keystore "$RUNNER_TEMP/daepumta.keystore" -storepass android -alias androiddebugkey | sha256sum | cut -d' ' -f1 > "$RUNNER_TEMP/key.sha256"
+            echo "DAEPUMTA_KEYSTORE=$RUNNER_TEMP/daepumta.keystore" >> "$GITHUB_ENV"
+            echo "고정 서명 키를 씁니다: $(cat "$RUNNER_TEMP/key.sha256")"
           else
             echo "::warning title=서명 키 없음::ANDROID_DEBUG_KEYSTORE_BASE64 secret이 없어 이번 실행용 키로 서명합니다. 이 APK는 예전 앱을 지워야 깔려요."
           fi
@@ -64,6 +67,17 @@ jobs:
 
       - name: APK 빌드
         run: npm run apk -- "${{ inputs.app_url || 'https://daego-ilpumta.vercel.app' }}"
+
+      - name: 고정 키로 서명됐는지 확인 (다르면 실패 — 덮어 깔기가 안 되는 APK를 내보내지 않게)
+        if: env.DAEPUMTA_KEYSTORE != ''
+        run: |
+          set -o pipefail
+          SIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          got=$("$SIGNER" verify --print-certs dist/daego-ilpumta.apk | grep -m1 'certificate SHA-256 digest' | awk '{print $NF}')
+          want=$(cat "$RUNNER_TEMP/key.sha256")
+          echo "APK 인증서: $got"
+          echo "고정 키   : $want"
+          [ "$got" = "$want" ] || { echo "::error title=서명 키 불일치::APK가 고정 키로 서명되지 않았어요"; exit 1; }
 
       - uses: actions/upload-artifact@v4
         with:
