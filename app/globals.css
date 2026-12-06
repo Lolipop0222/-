@@ -2711,3 +2711,17 @@ h2 {
     transition: none;
   }
 }
+/* 진도 모자이크 — 다음에 들을 칸이 숨 쉼 */
+.lec-next {
+  animation: lec-next 1.6s ease-in-out infinite;
+}
+@keyframes lec-next {
+  50% {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lec-next {
+    animation: none;
+  }
+}

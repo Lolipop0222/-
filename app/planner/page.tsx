@@ -14,6 +14,7 @@ import { TIMETABLE_HOURS, addDays, secondsByTask, timetableFills, totalSeconds, 
 import { SUBJECTS, SUBJECT_COLOR, subjectLabel, type Track } from "@/lib/subjects";
 import { useDdays } from "@/lib/useDdays";
 import { usePlanner, type PlannerState } from "@/lib/usePlanner";
+import { useActiveCourses, type Course } from "@/lib/lectures";
 
 /**
  * 플래너 — 종이 플래너(YEAR/MONTH/DAY · D-DAY · COMMENT · TOTAL TIME · TASKS · TIMETABLE · MEMO) 그대로.
@@ -188,15 +189,17 @@ function TaskList({ p, byTask, isToday }: { p: PlannerState; byTask: Map<string,
   const grade = auth.status === "ready" ? auth.profile.grade : null;
   const [draft, setDraft] = useState("");
   // 과목·세부 항목·인강은 학생이 직접 고른다 (자동으로 정하지 않음)
-  const [choice, setChoice] = useState<SubjectChoice>({ subject: null, detail: null, lecture: false });
+  const [choice, setChoice] = useState<SubjectChoice>({ subject: null, detail: null, lecture: false, courseId: null });
   const [editing, setEditing] = useState<Task | null>(null);
   const [needSubject, setNeedSubject] = useState(false);
+  const courses = useActiveCourses(); // 인강 커리 (인강 탭) — 과제에 달면 그 시간이 커리 인강 시간이 된다
+  const courseTitle = (id: string | null | undefined) => courses.find((c) => c.id === id)?.title ?? null;
 
   async function submit() {
     if (!draft.trim()) return;
-    if (await p.add(draft, choice.subject, { detail: choice.detail, lecture: choice.lecture })) {
+    if (await p.add(draft, choice.subject, { detail: choice.detail, lecture: choice.lecture, courseId: choice.courseId ?? null })) {
       setDraft("");
-      setChoice({ subject: null, detail: null, lecture: false });
+      setChoice({ subject: null, detail: null, lecture: false, courseId: null });
     }
   }
 
@@ -232,7 +235,7 @@ function TaskList({ p, byTask, isToday }: { p: PlannerState; byTask: Map<string,
                   {t.subject ? (
                     <span className="flex min-w-0 items-center gap-1">
                       <span className="size-1.5 shrink-0 rounded-full" style={{ background: SUBJECT_COLOR[t.subject] }} />
-                      <span className="truncate">{subjectLabel(t.subject, t.detail)}</span>
+                      <span className="truncate">{courseTitle(t.course_id) ?? subjectLabel(t.subject, t.detail)}</span>
                       {t.lecture && <MonitorPlay size={11} className="shrink-0 text-faint" aria-label="인강" />}
                     </span>
                   ) : (
@@ -275,7 +278,7 @@ function TaskList({ p, byTask, isToday }: { p: PlannerState; byTask: Map<string,
           />
           {draft.trim() && (
             <div className="mt-2 space-y-2">
-              <SubjectPicker value={choice} onChange={setChoice} track={track} grade={grade} />
+              <SubjectPicker value={choice} onChange={setChoice} track={track} grade={grade} courses={courses} />
               <div className="flex justify-end">
                 <button className="rounded-lg bg-accent px-3 py-1 text-[12px] font-bold text-bg">추가</button>
               </div>
@@ -294,6 +297,7 @@ function TaskList({ p, byTask, isToday }: { p: PlannerState; byTask: Map<string,
           canStart={isToday}
           track={track}
           grade={grade}
+          courses={courses}
           onClose={() => setEditing(null)}
           onSave={(patch) => p.update(editing.id, patch)}
           onDelete={() => (p.remove(editing), setEditing(null))}
@@ -310,6 +314,7 @@ function TaskSheet({
   canStart,
   track,
   grade,
+  courses,
   onClose,
   onSave,
   onDelete,
@@ -320,17 +325,19 @@ function TaskSheet({
   canStart: boolean;
   track: Track | null;
   grade: number | null;
+  courses: Course[];
   onClose: () => void;
-  onSave: (patch: Partial<Pick<Task, "title" | "subject" | "detail" | "lecture">>) => void;
+  onSave: (patch: Partial<Pick<Task, "title" | "subject" | "detail" | "lecture" | "course_id">>) => void;
   onDelete: () => void;
   onStart: (t: Task) => void;
 }) {
   const [title, setTitle] = useState(task.title);
-  const [choice, setChoice] = useState<SubjectChoice>({ subject: task.subject, detail: task.detail, lecture: task.lecture });
+  const [choice, setChoice] = useState<SubjectChoice>({ subject: task.subject, detail: task.detail, lecture: task.lecture, courseId: task.course_id ?? null });
   const subject = choice.subject;
 
   function close() {
-    const patch: Partial<Pick<Task, "title" | "subject" | "detail" | "lecture">> = {};
+    const patch: Partial<Pick<Task, "title" | "subject" | "detail" | "lecture" | "course_id">> = {};
+    if ((choice.courseId ?? null) !== (task.course_id ?? null)) patch.course_id = choice.courseId ?? null;
     if (title.trim() && title.trim() !== task.title) patch.title = title.trim();
     if (choice.subject !== task.subject) patch.subject = choice.subject;
     if (choice.detail !== task.detail) patch.detail = choice.detail;
@@ -360,9 +367,11 @@ function TaskSheet({
           className="h-12 w-full rounded-xl border border-line bg-bg px-4 text-[15px] outline-none focus:border-accent"
         />
         <p className={`mb-2 mt-4 text-[13px] font-medium ${needSubject && !subject ? "text-warn" : "text-muted"}`}>
-          {needSubject && !subject ? "타이머를 켜려면 과목을 먼저 골라 주세요" : "과목 — 이 과제로 잰 시간이 이 과목 공부 시간이 돼요 (인강은 합계 제외)"}
+          {needSubject && !subject
+            ? "타이머를 켜려면 과목을 먼저 골라 주세요"
+            : "과목 — 이 과제로 잰 시간이 이 과목 공부 시간이 돼요. 인강 커리를 고르면 그 커리 인강 시간으로 쌓여요 (인강은 순공 합계 제외)"}
         </p>
-        <SubjectPicker value={choice} onChange={setChoice} track={track} grade={grade} />
+        <SubjectPicker value={choice} onChange={setChoice} track={track} grade={grade} courses={courses} />
         <div className="mt-6 grid grid-cols-2 gap-2.5">
           <button onClick={onDelete} className="h-12 rounded-xl border border-line text-[14px] font-semibold text-danger">
             {task.routine_id ? "오늘만 지우기" : "지우기"}
@@ -372,7 +381,7 @@ function TaskSheet({
               disabled={!subject}
               onClick={() => {
                 close();
-                onStart({ ...task, subject: choice.subject, detail: choice.detail, lecture: choice.lecture });
+                onStart({ ...task, subject: choice.subject, detail: choice.detail, lecture: choice.lecture, course_id: choice.courseId ?? null });
               }}
               className="flex h-12 items-center justify-center gap-1.5 rounded-xl bg-accent text-[14px] font-bold text-bg disabled:opacity-40"
             >

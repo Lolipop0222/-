@@ -90,6 +90,7 @@ export default function StudyTimer() {
       setPicked(t.subject);
       setPickedDetail(t.detail ?? null);
       setPickedLecture(!!t.lecture && canLecture(t.subject));
+      setCourseId(t.course_id ?? null); // 커리를 단 과제면 그 커리로 (기록은 서버가 과제를 보고 잇는다)
     }
   }
 

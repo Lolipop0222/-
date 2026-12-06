@@ -264,3 +264,78 @@ export const hShort = (sec: number) => {
   const h = sec / 3600;
   return h >= 10 ? `${Math.round(h)}h` : `${Math.round(h * 10) / 10}h`;
 };
+
+// ───────────────────────── 더 많은 보기 (2026-12-06, 사용자: "통계 표시 방법을 더 늘려 줘, 아름답고 창의적으로") ─────────────────────────
+
+/** 요일(0=월)×시간(0~23) 칸마다 공부한 초 — 한 기록이 여러 시간에 걸치면 나눠 담는다 */
+export function rhythmGrid(recs: Rec[]): number[][] {
+  const g = Array.from({ length: 7 }, () => new Array<number>(24).fill(0));
+  for (const r of recs) {
+    let t = r.start;
+    const end = r.start + r.sec * 1000;
+    while (t < end) {
+      const k = t + KST;
+      const hour = Math.floor((k % DAY) / 3600_000);
+      const wd = weekdayOf(Math.floor(k / DAY));
+      const next = Math.min(end, t + (3600_000 - (k % 3600_000)));
+      g[wd][hour] += (next - t) / 1000;
+      t = next;
+    }
+  }
+  return g;
+}
+
+/** 주별(월요일 시작) 과목별 합계 n주 */
+export function weeklyBySubject(recs: Rec[], today: number, n: number): { week: number; by: BySubject; total: number }[] {
+  const thisMonday = today - weekdayOf(today);
+  const weeks = Array.from({ length: n }, (_, i) => thisMonday - (n - 1 - i) * 7);
+  const map = new Map(weeks.map((w) => [w, zeroSubjects()]));
+  for (const r of recs) {
+    const w = r.day - weekdayOf(r.day);
+    const x = map.get(w);
+    if (x) x[r.subject] += r.sec;
+  }
+  return weeks.map((w) => {
+    const by = map.get(w)!;
+    return { week: w, by, total: RANKED_SUBJECTS.reduce((a, s) => a + by[s], 0) };
+  });
+}
+
+/** 하루 안 분(0~1439) */
+export const minuteOfDay = (t: number) => Math.floor(((t + KST) % DAY) / 60_000);
+
+export type Highlights = {
+  /** 가장 늦게까지 공부한 기록 (새벽 5시 전에 끝난 건 전날 밤으로 본다) */
+  latest: { rec: Rec; endMin: number } | null;
+  /** 가장 일찍 시작한 기록 (새벽 4시 이후 시작한 것 중) */
+  earliest: Rec | null;
+  /** 가장 많이 한 주 */
+  bestWeek: { week: number; total: number } | null;
+  /** 하루에 가장 많은 과목을 한 날 */
+  mostSubjects: { day: number; count: number } | null;
+};
+
+export function highlights(recs: Rec[], weeks: { week: number; total: number }[]): Highlights {
+  let latest: Highlights["latest"] = null;
+  let earliest: Rec | null = null;
+  const subjectsByDay = new Map<number, Set<string>>();
+  for (const r of recs) {
+    const endMin = minuteOfDay(r.start + r.sec * 1000);
+    const late = endMin < 5 * 60 ? endMin + 1440 : endMin; // 새벽은 밤 연장
+    if (!latest || late > (latest.endMin < 5 * 60 ? latest.endMin + 1440 : latest.endMin)) latest = { rec: r, endMin };
+    const sm = minuteOfDay(r.start);
+    if (sm >= 4 * 60 && (!earliest || sm < minuteOfDay(earliest.start))) earliest = r;
+    if (r.sec >= 600) {
+      const set = subjectsByDay.get(r.day) ?? new Set<string>();
+      set.add(r.subject);
+      subjectsByDay.set(r.day, set);
+    }
+  }
+  let mostSubjects: Highlights["mostSubjects"] = null;
+  for (const [day, set] of subjectsByDay) if (!mostSubjects || set.size > mostSubjects.count) mostSubjects = { day, count: set.size };
+  const bw = weeks.filter((w) => w.total > 0).reduce<{ week: number; total: number } | null>((a, w) => (!a || w.total > a.total ? w : a), null);
+  return { latest, earliest, bestWeek: bw, mostSubjects };
+}
+
+/** "13:05" */
+export const clockText = (min: number) => `${String(Math.floor(min / 60) % 24).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;

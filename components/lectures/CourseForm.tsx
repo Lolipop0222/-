@@ -7,7 +7,6 @@ import { addCourse, updateCourse, type Course, type CourseInput } from "@/lib/le
 import { RANKED_SUBJECTS, SUBJECT_COLOR, detailsFor, type RankedSubject } from "@/lib/subjects";
 import { koreanError } from "@/lib/supabase";
 
-const SPEEDS = [1, 1.25, 1.5, 1.75, 2, 2.5] as const;
 const field = "h-11 w-full rounded-xl border border-line bg-surface px-3 text-[15px] outline-none placeholder:text-faint focus:border-accent";
 
 /** 커리 등록·고치기. today = "2026-12-06" (시작일 기본값) */
@@ -21,8 +20,6 @@ export default function CourseForm({ course, today, onDone, onCancel }: { course
   const [detail, setDetail] = useState<string | null>(course?.detail ?? null);
   const [total, setTotal] = useState(course ? String(course.total) : "");
   const [base, setBase] = useState(course ? String(course.base_count) : "0");
-  const [minutes, setMinutes] = useState(course?.minutes_per ? String(course.minutes_per) : "");
-  const [speed, setSpeed] = useState<number>(course?.speed ?? 1);
   const [start, setStart] = useState(course?.start_date ?? today);
   const [target, setTarget] = useState(course?.target_date ?? "");
   const [busy, setBusy] = useState(false);
@@ -31,18 +28,15 @@ export default function CourseForm({ course, today, onDone, onCancel }: { course
   const details = detailsFor(grade, track, subject);
   const nTotal = Number(total);
   const nBase = Number(base || 0);
-  const nMin = minutes ? Number(minutes) : null;
   const problem = !title.trim()
     ? "강좌 이름을 적어 주세요"
     : !(nTotal >= 1 && nTotal <= 500)
       ? "전체 강 수는 1~500강이에요"
       : !(nBase >= 0 && nBase <= nTotal)
         ? "이미 들은 강 수는 전체 강 수까지예요"
-        : nMin !== null && !(nMin >= 1 && nMin <= 300)
-          ? "1강 길이는 1~300분이에요"
-          : target && target < start
-            ? "목표일은 시작일보다 뒤여야 해요"
-            : null;
+        : target && target < start
+          ? "목표일은 시작일보다 뒤여야 해요"
+          : null;
 
   async function save() {
     if (busy || problem) return;
@@ -55,8 +49,9 @@ export default function CourseForm({ course, today, onDone, onCancel }: { course
       detail: detail && details.includes(detail) ? detail : course?.detail && course.subject === subject ? course.detail : null,
       total: nTotal,
       base_count: nBase,
-      minutes_per: nMin,
-      speed,
+      // 1강 길이·배속은 더 받지 않는다 (2026-12-06) — 1강 시간은 플래너·타이머로 실제로 잰 시간으로 계산
+      minutes_per: course?.minutes_per ?? null,
+      speed: course?.speed ?? 1,
       start_date: start,
       target_date: target || null,
     };
@@ -120,24 +115,9 @@ export default function CourseForm({ course, today, onDone, onCancel }: { course
           <NumInput value={base} onChange={setBase} placeholder="0" suffix="강" />
         </Row>
       </div>
-      <Row label="1강 평균 길이 (선택)" hint="적으면 남은 시간을 계산해 드려요">
-        <NumInput value={minutes} onChange={setMinutes} placeholder="예: 50" suffix="분" />
-      </Row>
-      <Row label="보통 듣는 배속">
-        <div className="grid grid-cols-6 gap-1.5">
-          {SPEEDS.map((s) => (
-            <button
-              key={s}
-              type="button"
-              aria-pressed={speed === s}
-              onClick={() => setSpeed(s)}
-              className={`num h-10 rounded-xl border text-[13px] font-semibold ${speed === s ? "border-transparent bg-accent text-bg" : "border-line bg-surface text-muted"}`}
-            >
-              {s}x
-            </button>
-          ))}
-        </div>
-      </Row>
+      <p className="rounded-xl bg-surface-2 px-3 py-2.5 text-[12px] leading-relaxed text-muted">
+        플래너에서 과제를 적을 때 이 커리를 고르면, 그 과제로 공부한 시간이 이 커리의 인강 시간으로 쌓여요. 1강에 걸리는 시간·남은 시간도 그 기록으로 계산해요.
+      </p>
       <div className="grid grid-cols-2 gap-3">
         <Row label="시작일">
           <input type="date" value={start} onChange={(e) => setStart(e.target.value)} className={`${field} num`} />

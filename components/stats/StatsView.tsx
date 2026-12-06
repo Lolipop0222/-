@@ -10,10 +10,16 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { Card, Segmented } from "@/components/ui";
 import { BalanceRadar, DailyStack, Heatmap, HourClock, LengthHistogram, SourceBars, SourceRatio, SubjectDonut, WeekdayBars, WeeklyTrend } from "@/components/stats/Charts";
+import { Constellation, DayBarcode, RhythmGrid, SubjectStream } from "@/components/stats/CreativeCharts";
 import { useChartTheme } from "@/lib/chartTheme";
 import {
   WEEKDAYS,
   avgFirstStart,
+  clockText,
+  highlights,
+  minuteOfDay,
+  rhythmGrid,
+  weeklyBySubject,
   chronotype,
   dailySeries,
   dayLabel,
@@ -48,6 +54,7 @@ export function buildView(today: number, sessions: StudySession[], n: number, so
   const prev = recs.filter((r) => r.day >= from - n && r.day < from);
   const days = dailySeries(recs, from, today);
   const hours = hourly(cur);
+  const streamWeeks = weeklyBySubject(recs, today, n >= 365 ? 26 : n >= 90 ? 13 : 8);
   return {
     n,
     source,
@@ -62,6 +69,13 @@ export function buildView(today: number, sessions: StudySession[], n: number, so
     firstStart: avgFirstStart(cur),
     trend: weeklyTrend(recs, today, n >= 365 ? 26 : 12),
     hist: lengthHistogram(cur),
+    // 더 많은 보기 (2026-12-06)
+    cur,
+    rhythm: rhythmGrid(cur),
+    barcodeDays: Array.from({ length: Math.min(n, 14) }, (_, i) => today - Math.min(n, 14) + 1 + i),
+    stream: streamWeeks,
+    high: highlights(cur, streamWeeks),
+    today,
   };
 }
 export type StatsViewData = ReturnType<typeof buildView>;
@@ -125,6 +139,8 @@ export function StatsBody({ v }: { v: StatsViewData }) {
         </ChartCard>
       )}
 
+      <Moments v={v} />
+
       <ChartCard title="과목 비율" note={ranked.length ? `가장 많이 한 과목은 ${ranked[0]} (${hmText(v.by[ranked[0]])})` : ""}>
         <SubjectDonut by={v.by} t={t} />
       </ChartCard>
@@ -141,6 +157,15 @@ export function StatsBody({ v }: { v: StatsViewData }) {
         <HourClock hours={v.hours} t={t} center={v.chrono} />
       </ChartCard>
 
+      <ChartCard title="공부 리듬" note="요일 × 시간 · 점이 클수록 그 시간에 많이 했어요 (점선 = 가장 뜨거운 칸)">
+        <RhythmGrid grid={v.rhythm} t={t} />
+      </ChartCard>
+
+      <ChartCard title="하루 타임라인" note={`최근 ${v.barcodeDays.length}일 · 언제 무엇을 공부했는지 (과목 색)`}>
+        <DayBarcode recs={v.cur} days={v.barcodeDays} today={v.today} />
+        <SubjectLegend />
+      </ChartCard>
+
       <ChartCard title="공부 잔디" note="칸이 진할수록 많이 한 날 (공부한 날을 4등분)">
         <Heatmap days={v.heat} t={t} />
       </ChartCard>
@@ -152,7 +177,43 @@ export function StatsBody({ v }: { v: StatsViewData }) {
       <ChartCard title="한 번에 얼마나 공부하나요" note={`기록 ${s.sessions}번의 길이 분포 · 평균 ${hmText(s.avgSession)}`}>
         <LengthHistogram bins={v.hist} t={t} />
       </ChartCard>
+
+      <ChartCard title="공부 별자리" note="기록 하나가 별 하나 · 각도 = 시작한 시각, 바깥일수록 오래 · 같은 날 기록은 선으로 이어져요">
+        <Constellation recs={v.cur} t={t} />
+      </ChartCard>
+
+      <ChartCard title="과목 흐름" note="주마다 과목이 차지한 몫 · 띠가 굵을수록 많이 했어요">
+        <SubjectStream weeks={v.stream} />
+        <SubjectLegend />
+      </ChartCard>
     </>
+  );
+}
+
+/** 이 기간의 순간들 — 기록에서 찾은 재미있는 순간 */
+function Moments({ v }: { v: StatsViewData }) {
+  const h = v.high;
+  const items: { k: string; v: string; sub: string }[] = [];
+  if (h.latest) items.push({ k: "가장 늦게까지", v: clockText(h.latest.endMin), sub: `${dayLabel(h.latest.rec.day)} · ${h.latest.rec.subject}` });
+  if (h.earliest) items.push({ k: "가장 일찍 시작", v: clockText(minuteOfDay(h.earliest.start)), sub: `${dayLabel(h.earliest.day)} · ${h.earliest.subject}` });
+  if (h.bestWeek && v.n > 7) items.push({ k: "최고의 주", v: hmText(h.bestWeek.total), sub: `${dayLabel(h.bestWeek.week)}주` });
+  if (h.mostSubjects) items.push({ k: "하루 최다 과목", v: `${h.mostSubjects.count}과목`, sub: `${dayLabel(h.mostSubjects.day)} (10분 이상씩)` });
+  const exams = Math.floor(v.sum.total / (80 * 60));
+  if (exams > 0) items.push({ k: "수능 국어 시간으로", v: `${exams}번`, sub: "80분짜리 시험을 이만큼 풀 시간" });
+  if (!items.length) return null;
+  return (
+    <Card>
+      <h2 className="text-[15px] font-bold">이 기간의 순간들</h2>
+      <div className="mt-2.5 grid grid-cols-2 gap-2">
+        {items.map((it) => (
+          <div key={it.k} className="min-w-0 rounded-xl bg-surface-2 px-3 py-2.5">
+            <p className="text-[11px] text-muted">{it.k}</p>
+            <p className="num truncate text-[18px] font-bold">{it.v}</p>
+            <p className="truncate text-[11px] text-faint">{it.sub}</p>
+          </div>
+        ))}
+      </div>
+    </Card>
   );
 }
 

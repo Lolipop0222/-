@@ -4,4 +4,6 @@
     <string name="title_activity_main">대품타</string>
     <string name="package_name">com.daegoilpumta.app</string>
     <string name="custom_url_scheme">com.daegoilpumta.app</string>
+    <string name="widget_name">대품타 오늘 공부</string>
+    <string name="widget_description">오늘 순공·이번 주·공부 중 시계·과목별 시간·디데이·과제를 한눈에</string>
 </resources>

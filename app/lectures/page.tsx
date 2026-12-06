@@ -5,8 +5,8 @@ import { ArrowLeft, ChevronDown, ChevronRight, Plus } from "lucide-react";
 import { AppLoader } from "@/components/BrandLoader";
 import CourseDetail from "@/components/lectures/CourseDetail";
 import CourseForm from "@/components/lectures/CourseForm";
-import { CountBars, ProgressRing } from "@/components/lectures/LectureCharts";
-import { SubjectDonut } from "@/components/stats/Charts";
+import { BalanceMirror, CountBars, CourseRace, LectureGrass, ProgressRing } from "@/components/lectures/LectureCharts";
+import { HourClock, SubjectDonut } from "@/components/stats/Charts";
 import { Card, ErrorText, PageHeader } from "@/components/ui";
 import { useChartTheme } from "@/lib/chartTheme";
 import { hm } from "@/lib/format";
@@ -15,17 +15,21 @@ import {
   courseStats,
   dayToYmd,
   isLecturesMissing,
+  lectureDaily,
+  lectureHours,
   loadCourses,
   loadLectureSessions,
   loadLogs,
   mdOf,
   overallStats,
   paceText,
+  weeklyBalance,
+  ymdToDay,
   type Course,
   type LectureLog,
 } from "@/lib/lectures";
-import { kstDayNo } from "@/lib/stats";
-import type { StudySession } from "@/lib/study";
+import { chronotype, kstDayNo } from "@/lib/stats";
+import { loadSessionsSince, type StudySession } from "@/lib/study";
 import { SUBJECT_COLOR } from "@/lib/subjects";
 import { koreanError } from "@/lib/supabase";
 import { ThemeIcon } from "@/lib/themeIcons";
@@ -51,19 +55,25 @@ export default function LecturesPage() {
   const [today, setToday] = useState<number | null>(null);
   const [view, setView] = useState<View>({ kind: "list" });
   const depth = useRef(0); // 이 화면 안에서 pushState 한 횟수
-  const [data, setData] = useState<{ courses: Course[]; logs: LectureLog[]; sessions: StudySession[] } | null>(null);
+  const [data, setData] = useState<{ courses: Course[]; logs: LectureLog[]; sessions: StudySession[]; study: StudySession[] } | null>(null);
   const [missing, setMissing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async (t: number) => {
     try {
-      const [courses, logs, sessions] = await Promise.all([loadCourses(), loadLogs(), loadLectureSessions((t - 400) * DAY - 9 * 3600_000)]);
-      setData({ courses, logs, sessions });
+      // study = 최근 8주 모든 공부 기록 (순공 vs 인강 비교용)
+      const [courses, logs, sessions, study] = await Promise.all([
+        loadCourses(),
+        loadLogs(),
+        loadLectureSessions((t - 400) * DAY - 9 * 3600_000),
+        loadSessionsSince((t - 7 * 8) * DAY - 9 * 3600_000).catch(() => [] as StudySession[]),
+      ]);
+      setData({ courses, logs, sessions, study });
       setError(null);
     } catch (e) {
       if (isLecturesMissing(e)) setMissing(true);
       else setError(koreanError(e));
-      setData({ courses: [], logs: [], sessions: [] });
+      setData({ courses: [], logs: [], sessions: [], study: [] });
     }
   }, []);
 
@@ -177,7 +187,7 @@ function Overview({
   onNew,
   setLogs,
 }: {
-  data: { courses: Course[]; logs: LectureLog[]; sessions: StudySession[] };
+  data: { courses: Course[]; logs: LectureLog[]; sessions: StudySession[]; study: StudySession[] };
   today: number;
   missing: boolean;
   error: string | null;
@@ -195,6 +205,9 @@ function Overview({
   const finished = active.filter((c) => (stats.get(c.id)?.remaining ?? 1) === 0);
   const archived = data.courses.filter((c) => c.archived);
   const all = useMemo(() => overallStats(data.courses, data.logs, data.sessions, today), [data, today]);
+  const grass = useMemo(() => lectureDaily(data.logs, new Set(data.courses.map((c) => c.id)), today - 16 * 7 + 1, today), [data, today]);
+  const balance = useMemo(() => weeklyBalance(data.study, today, 8), [data, today]);
+  const lecHours = useMemo(() => lectureHours(data.sessions), [data]);
   const colorOf = (id: string) => {
     const c = data.courses.find((x) => x.id === id);
     return c ? SUBJECT_COLOR[c.subject] : "var(--accent)";
@@ -284,6 +297,61 @@ function Overview({
               <CourseCard key={c.id} c={c} st={stats.get(c.id)!} onOpen={() => onOpen(c.id)} today={today} />
             ))}
           </section>
+        )}
+
+        {ongoing.length > 0 && (
+          <Card>
+            <h2 className="text-[15px] font-bold">완강 레이스</h2>
+            <p className="mb-3 mt-0.5 text-[12px] text-muted">동그라미 = 지금 진도 · 주황 눈금 = 목표일에 맞추려면 오늘 있어야 할 곳</p>
+            <CourseRace
+              lanes={ongoing.map((c) => {
+                const st = stats.get(c.id)!;
+                const s0 = ymdToDay(c.start_date);
+                const tg = c.target_date ? ymdToDay(c.target_date) : null;
+                const ghost = tg !== null && tg > s0 ? ((c.base_count + (c.total - c.base_count) * Math.min(1, Math.max(0, (today - s0 + 1) / (tg - s0 + 1)))) / c.total) * 100 : null;
+                return {
+                  id: c.id,
+                  title: c.title,
+                  color: SUBJECT_COLOR[c.subject],
+                  pct: st.pct,
+                  ghost,
+                  label: `${Math.floor(st.pct)}%${st.etaDay !== null ? ` · 완강 ${mdOf(st.etaDay)}` : ""}`,
+                  onClick: () => onOpen(c.id),
+                };
+              })}
+            />
+          </Card>
+        )}
+
+        {grass.some((d) => d.count > 0) && (
+          <Card>
+            <h2 className="text-[15px] font-bold">인강 잔디</h2>
+            <p className="mb-2 mt-0.5 text-[12px] text-muted">최근 16주 · 칸이 진할수록 그날 많이 들었어요</p>
+            <LectureGrass days={grass} today={today} />
+          </Card>
+        )}
+
+        {balance.some((w) => w.study + w.lecture > 0) && (
+          <Card>
+            <h2 className="text-[15px] font-bold">순공 vs 인강</h2>
+            <p className="mb-2 mt-0.5 text-[12px] text-muted">
+              최근 8주 · 위로 순공, 아래로 인강
+              {(() => {
+                const s = balance.reduce((a, w) => a + w.study, 0);
+                const l = balance.reduce((a, w) => a + w.lecture, 0);
+                return s + l > 0 ? ` · 인강 비율 ${Math.round((l / (s + l)) * 100)}%` : "";
+              })()}
+            </p>
+            <BalanceMirror weeks={balance} />
+          </Card>
+        )}
+
+        {all.totalSec > 0 && (
+          <Card>
+            <h2 className="text-[15px] font-bold">인강 듣는 시간대</h2>
+            <p className="mb-2 mt-0.5 text-[12px] text-muted">24시간 시계 · 바깥으로 길수록 그 시간에 많이 들었어요</p>
+            <HourClock hours={lecHours} t={t} center={chronotype(lecHours)} />
+          </Card>
         )}
 
         {all.totalSec > 0 && (

@@ -2733,3 +2733,53 @@ begin
 end $$;
 revoke execute on function set_session_course(uuid, uuid) from public, anon;
 grant execute on function set_session_course(uuid, uuid) to authenticated;
+
+-- ───────────────────────── 플래너 과제 ↔ 커리 (2026-12-06 이어서) ─────────────────────────
+-- 사용자: "인강 평균 시간 입력은 지우고, 플래너에서 커리를 골라 그 과제 시간이 채워지면 인강 시간도 채워지게"
+--   플래너 과제에 커리를 달면(tasks.course_id) 과목·인강 표시가 커리에 맞춰지고,
+--   그 과제로 잰 기록(타이머 ▶·직접 입력)은 저절로 그 커리에 이어진다(sessions_course_from_task 트리거).
+--   (lecture_courses.minutes_per·speed 열은 남겨 두지만 앱은 더 쓰지 않는다 — 1강 시간은 실제 기록으로 계산)
+alter table tasks add column if not exists course_id uuid references lecture_courses (id) on delete set null;
+create index if not exists tasks_course_idx on tasks (course_id) where course_id is not null;
+
+create or replace function tasks_course_guard() returns trigger
+language plpgsql set search_path = public as $$
+declare
+  c lecture_courses;
+begin
+  if new.course_id is null then
+    return new;
+  end if;
+  select * into c from lecture_courses where id = new.course_id and user_id = new.user_id;
+  if c.id is null then
+    raise exception '내 커리만 고를 수 있어요';
+  end if;
+  new.subject := c.subject;
+  new.lecture := true;
+  return new;
+end $$;
+revoke execute on function tasks_course_guard() from public, anon, authenticated;
+drop trigger if exists tasks_course_guard on tasks;
+create trigger tasks_course_guard before insert or update on tasks for each row execute function tasks_course_guard();
+
+-- 과제로 시작한 기록 → 그 과제의 커리에 잇는다 (같은 과목일 때만, 인강으로)
+create or replace function sessions_course_from_task() returns trigger
+language plpgsql set search_path = public as $$
+declare
+  v_course uuid;
+begin
+  if new.task_id is null or new.course_id is not null then
+    return new;
+  end if;
+  select t.course_id into v_course
+  from tasks t join lecture_courses c on c.id = t.course_id
+  where t.id = new.task_id and t.user_id = new.user_id and c.subject = new.subject;
+  if v_course is not null then
+    new.course_id := v_course;
+    new.lecture := true;
+  end if;
+  return new;
+end $$;
+revoke execute on function sessions_course_from_task() from public, anon, authenticated;
+drop trigger if exists sessions_course_from_task on sessions;
+create trigger sessions_course_from_task before insert on sessions for each row execute function sessions_course_from_task();

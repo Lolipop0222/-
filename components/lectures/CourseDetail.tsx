@@ -1,8 +1,9 @@
 "use client";
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import Link from "next/link";
 import { Archive, ArchiveRestore, ArrowLeft, Link2, Minus, Pencil, Plus, Trash2, Unlink } from "lucide-react";
-import { BurnUp, CountBars, ProgressRing, WeekdayCount } from "@/components/lectures/LectureCharts";
+import { BurnUp, CountBars, ProgressMosaic, ProgressRing, WeekdayCount, WeeklyPace } from "@/components/lectures/LectureCharts";
 import { Badge, Card, ErrorText } from "@/components/ui";
 import { hm } from "@/lib/format";
 import {
@@ -10,6 +11,9 @@ import {
   courseStats,
   dayToYmd,
   deleteCourse,
+  loadCourseTasks,
+  mosaicCells,
+  weeklyCourse,
   mdOf,
   paceText,
   setDayCount,
@@ -18,6 +22,7 @@ import {
   weekdayName,
   ymdToDay,
   type Course,
+  type CourseTask,
   type LectureLog,
 } from "@/lib/lectures";
 import { kstDayNo } from "@/lib/stats";
@@ -58,6 +63,19 @@ export default function CourseDetail({
   const [busy, setBusy] = useState(false);
   const [otherDay, setOtherDay] = useState(dayToYmd(today - 1));
   const [showAllLogs, setShowAllLogs] = useState(false);
+  const [tasks, setTasks] = useState<CourseTask[] | null>(null);
+  useEffect(() => {
+    let alive = true;
+    loadCourseTasks(course.id).then((t) => alive && setTasks(t));
+    return () => {
+      alive = false;
+    };
+  }, [course.id]);
+  const taskSec = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const s of sessions) if (s.task_id && s.ended_at && (s.duration ?? 0) <= 14400) m.set(s.task_id, (m.get(s.task_id) ?? 0) + (s.duration ?? 0));
+    return m;
+  }, [sessions]);
 
   async function change(day: string, n: number) {
     if (busy) return;
@@ -172,8 +190,8 @@ export default function CourseDetail({
             {course.teacher && <p className="mt-1.5 truncate text-[13px] text-muted">{course.teacher} 선생님</p>}
             <p className="mt-1 text-[22px] font-bold leading-tight">{finished ? "완강" : `남은 ${st.remaining}강`}</p>
             <p className="mt-0.5 text-[12px] text-faint">
-              {course.speed}배속{course.minutes_per ? ` · 1강 ${course.minutes_per}분` : ""}
-              {course.base_count > 0 ? ` · 등록 전 ${course.base_count}강` : ""}
+              {course.base_count > 0 ? `등록 전 ${course.base_count}강 · ` : ""}
+              {st.linkedSec > 0 ? `인강 ${hm(st.linkedSec)}` : "인강 시간 0분"}
             </p>
           </div>
         </Card>
@@ -222,21 +240,29 @@ export default function CourseDetail({
             hint={finished ? "" : st.etaDays !== null ? `이 속도로 ${st.etaDays}일 뒤 (${st.paceBasis} 기준)` : "기록이 쌓이면 계산돼요"}
           />
           <Kpi label="하루 평균" value={`${paceText(st.pace7)}강`} hint={`최근 7일 · 전체 평균 ${paceText(st.paceAll)}강`} />
-          <Kpi label="남은 강의" value={`${st.remaining}강`} hint={st.remainingSec !== null && st.remainingSec > 0 ? `약 ${hm(st.remainingSec)} 남음` : finished ? "다 들었어요" : "1강 길이를 적으면 시간도 보여요"} />
-          <Kpi label="들은 시간" value={hm(st.linkedSec)} hint={st.linkedSessions ? `이어 붙인 인강 기록 ${st.linkedSessions}번` : "아래에서 인강 기록을 이어 붙여요"} />
           <Kpi
-            label="1강 평균"
-            value={st.secPerLecture ? hm(st.secPerLecture) : course.minutes_per ? `${Math.round(course.minutes_per / course.speed)}분` : "-"}
-            hint={st.secPerLecture ? "이어 붙인 기록이 있는 날의 시간 ÷ 강 수" : course.minutes_per ? `${course.minutes_per}분 ÷ ${course.speed}배속` : "인강 기록을 이으면 계산돼요"}
+            label="남은 강의"
+            value={`${st.remaining}강`}
+            hint={st.remainingSec !== null && st.remainingSec > 0 ? `약 ${hm(st.remainingSec)} 남음 (실제 1강 시간으로)` : finished ? "다 들었어요" : "플래너로 공부하면 남은 시간도 보여요"}
           />
+          <Kpi label="들은 시간" value={hm(st.linkedSec)} hint={st.linkedSessions ? `인강 기록 ${st.linkedSessions}번 (플래너·타이머)` : "플래너 과제에 이 커리를 달고 공부해요"} />
+          <Kpi label="1강 평균" value={st.secPerLecture ? hm(st.secPerLecture) : "-"} hint={st.secPerLecture ? "그날 들은 시간 ÷ 그날 들은 강 수" : "시간이 쌓이면 계산돼요"} />
           <Kpi label="공부한 날" value={`${st.activeDays}일`} hint={st.streak ? `${st.streak}일 연속 듣는 중` : `시작 ${mdOf(ymdToDay(course.start_date))}`} />
           <Kpi label="이번 주" value={`${st.weekCount}강`} hint="월요일부터" />
           <Kpi label="최고 기록" value={st.bestDay ? `${st.bestDay.count}강` : "-"} hint={st.bestDay ? mdOf(st.bestDay.day) : ""} />
         </div>
 
+        <ChartCard title="진도 모자이크" note={`칸 하나 = 1강 · 색 덩어리 = 같은 날 들은 강${course.base_count ? " · 옅은 칸 = 등록 전" : ""} · 반짝이는 칸 = 다음 강`}>
+          <ProgressMosaic cells={mosaicCells(course, logs)} color={color} today={today} />
+        </ChartCard>
+
         <ChartCard title="진도 그래프" note="실선 = 지금까지 · 점선 = 이 속도로 들었을 때">
           <BurnUp cumulative={st.cumulative} total={course.total} today={today} etaDay={finished ? null : st.etaDay} targetDay={st.targetDay} color={color} />
         </ChartCard>
+        <ChartCard title="주별 페이스" note={st.neededPace !== null && Number.isFinite(st.neededPace) ? "최근 8주 · 주황 점선 = 목표일에 맞추려면 한 주에 들어야 할 강 수" : "최근 8주 · 한 주에 들은 강 수"}>
+          <WeeklyPace weeks={weeklyCourse(course, logs, today, 8)} needed={!finished && st.neededPace !== null && Number.isFinite(st.neededPace) ? st.neededPace * 7 : null} color={color} />
+        </ChartCard>
+
         <ChartCard title="날짜별 들은 강의" note="최근 4주 · 점선은 평균">
           <CountBars days={st.daily.map((d) => ({ day: d.day, total: d.count }))} today={today} color={color} />
         </ChartCard>
@@ -271,10 +297,43 @@ export default function CourseDetail({
           )}
         </Card>
 
+        {/* 플래너 과제 */}
+        <Card>
+          <div className="flex items-center justify-between">
+            <p className="text-[15px] font-bold">플래너 과제</p>
+            <Link href="/planner" className="text-[12px] font-semibold text-accent">
+              플래너 열기
+            </Link>
+          </div>
+          <p className="mt-0.5 text-[12px] leading-relaxed text-muted">플래너에서 과제를 적을 때 「인강 커리」로 이 커리를 고르면, 그 과제로 공부한 시간이 여기 인강 시간으로 쌓여요.</p>
+          {tasks && tasks.length > 0 ? (
+            <ul className="mt-2 divide-y divide-line">
+              {tasks.slice(0, 10).map((t) => {
+                const d = ymdToDay(t.task_date);
+                const sec = taskSec.get(t.id) ?? 0;
+                return (
+                  <li key={t.id} className="flex items-center gap-2 py-2">
+                    <span className={`size-2 shrink-0 rounded-full ${t.done ? "" : "border border-faint"}`} style={t.done ? { background: color } : undefined} />
+                    <span className="min-w-0 flex-1">
+                      <span className={`block truncate text-[13px] ${t.done ? "text-muted line-through" : ""}`}>{t.title}</span>
+                      <span className="num block text-[11px] text-faint">
+                        {mdOf(d)} ({weekdayName(d)})
+                      </span>
+                    </span>
+                    <span className="num shrink-0 text-[13px] font-semibold">{sec ? hm(sec) : "-"}</span>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            tasks && <p className="mt-2 text-[13px] text-faint">아직 이 커리로 적은 과제가 없어요.</p>
+          )}
+        </Card>
+
         {/* 인강 기록 잇기 */}
         <Card>
           <p className="text-[15px] font-bold">인강 공부 기록</p>
-          <p className="mt-0.5 text-[12px] leading-relaxed text-muted">타이머·직접 입력에서 인강으로 잰 시간을 이 커리에 이으면 「들은 시간」에 쌓여요.</p>
+          <p className="mt-0.5 text-[12px] leading-relaxed text-muted">플래너 과제·타이머·직접 입력으로 이 커리에 이어진 인강 기록이에요. 안 이어진 기록은 「잇기」로 붙여요.</p>
           {linked.length > 0 && (
             <ul className="mt-2 divide-y divide-line">
               {linked.slice(0, 10).map((s) => (
@@ -300,7 +359,7 @@ export default function CourseDetail({
               </ul>
             </>
           )}
-          {linked.length === 0 && unlinked.length === 0 && <p className="mt-2 text-[13px] text-faint">타이머에서 인강을 켜고 이 커리를 고르면 자동으로 이어져요.</p>}
+          {linked.length === 0 && unlinked.length === 0 && <p className="mt-2 text-[13px] text-faint">이 커리를 단 플래너 과제로 공부하면 자동으로 이어져요.</p>}
         </Card>
 
         <div className="grid grid-cols-2 gap-2">

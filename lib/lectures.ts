@@ -149,6 +149,14 @@ export async function linkManualSession(startIso: string, courseId: string): Pro
   return setSessionCourse((data[0] as { id: string }).id, courseId);
 }
 
+/** 이 커리를 단 플래너 과제 (최근 것부터 60개) — 12를 다시 실행하기 전이면 빈 목록 */
+export type CourseTask = { id: string; task_date: string; title: string; done: boolean };
+export async function loadCourseTasks(courseId: string): Promise<CourseTask[]> {
+  const { data, error } = await supabase().from("tasks").select("id, task_date, title, done").eq("course_id", courseId).eq("skipped", false).order("task_date", { ascending: false }).limit(60);
+  if (error) return [];
+  return data as CourseTask[];
+}
+
 /** 타이머·직접 입력에서 고를 수 있는 커리 (보관 안 한 것, 표가 없으면 빈 목록) */
 export function useActiveCourses(): Course[] {
   const [list, setList] = useState<Course[]>([]);
@@ -247,7 +255,8 @@ export function courseStats(c: Course, logs: LectureLog[], sessions: StudySessio
   const lecOnLinkedDays = [...linkedDays].reduce((a, d) => a + (byDay.get(d) ?? 0), 0);
   const secOnLoggedDays = linked.filter((s) => byDay.has(kstDayNo(Date.parse(s.started_at)))).reduce((a, s) => a + (s.duration ?? 0), 0);
   const secPerLecture = lecOnLinkedDays > 0 && secOnLoggedDays > 0 ? secOnLoggedDays / lecOnLinkedDays : null;
-  const remainingSec = remaining === 0 ? 0 : c.minutes_per ? (remaining * c.minutes_per * 60) / (c.speed || 1) : secPerLecture ? remaining * secPerLecture : null;
+  // 남은 시간 = 남은 강 × 실제 1강 시간 (1강 길이 입력은 2026-12-06에 뺐다)
+  const remainingSec = remaining === 0 ? 0 : secPerLecture ? remaining * secPerLecture : null;
   const from = today - span + 1;
   const daily = Array.from({ length: span }, (_, i) => ({ day: from + i, count: byDay.get(from + i) ?? 0 }));
   // 누적: 처음 기록(또는 등록일)부터
@@ -350,3 +359,73 @@ export function overallStats(courses: Course[], logs: LectureLog[], sessions: St
 
 /** 2.33 → "2.3", 2 → "2" */
 export const paceText = (n: number) => (Math.round(n * 10) / 10).toString();
+
+// ───────────────────────── 더 많은 보기 (2026-12-06) ─────────────────────────
+
+/** 모든 커리의 날짜별 강 수 (from~to) */
+export function lectureDaily(logs: LectureLog[], courseIds: Set<string>, from: number, to: number): { day: number; count: number }[] {
+  const m = new Map<number, number>();
+  for (const l of logs) {
+    if (!courseIds.has(l.course_id)) continue;
+    const d = ymdToDay(l.day);
+    if (d >= from && d <= to) m.set(d, (m.get(d) ?? 0) + l.count);
+  }
+  return Array.from({ length: to - from + 1 }, (_, i) => ({ day: from + i, count: m.get(from + i) ?? 0 }));
+}
+
+/** 주별 순공 시간 vs 인강 시간 (sessions = 모든 공부 기록, 기타 제외) */
+export function weeklyBalance(sessions: StudySession[], today: number, n: number): { week: number; study: number; lecture: number }[] {
+  const monday = today - ((today + 3) % 7);
+  const weeks = Array.from({ length: n }, (_, i) => monday - (n - 1 - i) * 7);
+  const m = new Map(weeks.map((w) => [w, { study: 0, lecture: 0 }]));
+  for (const s of sessions) {
+    if (!counted(s) || s.subject === "기타") continue;
+    const d = kstDayNo(Date.parse(s.started_at));
+    const x = m.get(d - ((d + 3) % 7));
+    if (!x) continue;
+    if (s.lecture) x.lecture += s.duration ?? 0;
+    else x.study += s.duration ?? 0;
+  }
+  return weeks.map((w) => ({ week: w, ...m.get(w)! }));
+}
+
+/** 한 커리의 주별 강 수 n주 */
+export function weeklyCourse(c: Course, logs: LectureLog[], today: number, n: number): { week: number; count: number }[] {
+  const monday = today - ((today + 3) % 7);
+  const weeks = Array.from({ length: n }, (_, i) => monday - (n - 1 - i) * 7);
+  const m = new Map(weeks.map((w) => [w, 0]));
+  for (const l of logs) {
+    if (l.course_id !== c.id) continue;
+    const d = ymdToDay(l.day);
+    const w = d - ((d + 3) % 7);
+    if (m.has(w)) m.set(w, m.get(w)! + l.count);
+  }
+  return weeks.map((w) => ({ week: w, count: m.get(w)! }));
+}
+
+/** 인강을 들은 시간대 0~23시 (초) */
+export function lectureHours(sessions: StudySession[]): number[] {
+  const h = new Array<number>(24).fill(0);
+  for (const s of sessions) {
+    if (!counted(s)) continue;
+    let t = Date.parse(s.started_at);
+    const end = t + (s.duration ?? 0) * 1000;
+    while (t < end) {
+      const k = t + 9 * 3600_000;
+      const hour = Math.floor((k % DAY) / 3600_000);
+      const next = Math.min(end, t + (3600_000 - (k % 3600_000)));
+      h[hour] += (next - t) / 1000;
+      t = next;
+    }
+  }
+  return h;
+}
+
+/** 진도 모자이크용: 칸마다 어느 날 들었는지 (base는 -1, 아직 안 들은 칸은 null) */
+export function mosaicCells(c: Course, logs: LectureLog[]): (number | null)[] {
+  const mine = logs.filter((l) => l.course_id === c.id).sort((a, b) => a.day.localeCompare(b.day));
+  const cells: (number | null)[] = Array.from({ length: Math.min(c.total, c.base_count) }, () => -1);
+  for (const l of mine) for (let i = 0; i < l.count && cells.length < c.total; i++) cells.push(ymdToDay(l.day));
+  while (cells.length < c.total) cells.push(null);
+  return cells;
+}

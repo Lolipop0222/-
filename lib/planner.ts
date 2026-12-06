@@ -17,21 +17,24 @@ export type Task = {
   lecture: boolean;
   done: boolean;
   routine_id: string | null;
+  /** 인강 커리 (12-lectures.sql) — 달면 과목·인강이 커리에 맞춰지고, 이 과제로 잰 시간이 커리 인강 시간이 된다 */
+  course_id?: string | null;
 };
 
-export type TaskExtra = { detail?: string | null; lecture?: boolean };
-export type TaskPatch = Partial<Pick<Task, "title" | "subject" | "done" | "detail" | "lecture">>;
+export type TaskExtra = { detail?: string | null; lecture?: boolean; courseId?: string | null };
+export type TaskPatch = Partial<Pick<Task, "title" | "subject" | "done" | "detail" | "lecture" | "course_id">>;
 
 export type Routine = { id: string; title: string; subject: Subject | null; weekdays: number[]; active: boolean };
 export type PlannerDay = { comment: string; memo: string };
 
 // 06-subjects 조각 전 DB에는 detail·lecture 열이 없다 → 없으면 예전 열로 다시
+const TASK_COLS_COURSE: string = "id, task_date, title, subject, detail, lecture, done, routine_id, course_id";
 const TASK_COLS: string = "id, task_date, title, subject, detail, lecture, done, routine_id";
 const TASK_COLS_OLD: string = "id, task_date, title, subject, done, routine_id";
 const isMissingColumn = (e: unknown) => ["42703", "PGRST204"].includes((e as { code?: string } | null)?.code ?? "");
 
 function normalizeTask(t: Task): Task {
-  return { ...t, subject: normalizeSubject(t.subject), detail: t.detail ?? ((t.subject as string) === "한국사" ? "한국사" : null), lecture: !!t.lecture };
+  return { ...t, subject: normalizeSubject(t.subject), detail: t.detail ?? ((t.subject as string) === "한국사" ? "한국사" : null), lecture: !!t.lecture, course_id: t.course_id ?? null };
 }
 const DAY_MS = 86_400_000;
 
@@ -57,7 +60,8 @@ export async function loadTasks(date: string): Promise<Task[]> {
   const sb = supabase();
   const m = await sb.rpc("materialize_routines", { p_date: date });
   if (m.error) throw m.error;
-  let res = await sb.from("tasks").select(TASK_COLS).eq("task_date", date).eq("skipped", false).order("created_at");
+  let res = await sb.from("tasks").select(TASK_COLS_COURSE).eq("task_date", date).eq("skipped", false).order("created_at");
+  if (isMissingColumn(res.error)) res = await sb.from("tasks").select(TASK_COLS).eq("task_date", date).eq("skipped", false).order("created_at");
   if (isMissingColumn(res.error)) res = await sb.from("tasks").select(TASK_COLS_OLD).eq("task_date", date).eq("skipped", false).order("created_at");
   if (res.error) throw res.error;
   return (res.data as unknown as Task[]).map(normalizeTask);
@@ -65,8 +69,11 @@ export async function loadTasks(date: string): Promise<Task[]> {
 
 export async function addTask(date: string, title: string, subject: Subject | null, extra: TaskExtra = {}): Promise<Task> {
   const sb = supabase();
-  const row = { task_date: date, title: title.trim(), subject, detail: extra.detail ?? null, lecture: !!extra.lecture && !!subject && subject !== "기타" };
-  let res = await sb.from("tasks").insert(row).select(TASK_COLS).single();
+  const row: Record<string, unknown> = { task_date: date, title: title.trim(), subject, detail: extra.detail ?? null, lecture: !!extra.lecture && !!subject && subject !== "기타" };
+  let res = extra.courseId
+    ? await sb.from("tasks").insert({ ...row, course_id: extra.courseId }).select(TASK_COLS_COURSE).single()
+    : await sb.from("tasks").insert(row).select(TASK_COLS).single();
+  if (extra.courseId && isMissingColumn(res.error)) res = await sb.from("tasks").insert(row).select(TASK_COLS).single();
   if (isMissingColumn(res.error)) {
     // 예전 DB: 세부 항목·인강 없이 저장 (과목 이름도 예전 것으로)
     res = await sb.from("tasks").insert({ task_date: date, title: row.title, subject: subject === "역사" ? "한국사" : subject }).select(TASK_COLS_OLD).single();
@@ -78,8 +85,15 @@ export async function addTask(date: string, title: string, subject: Subject | nu
 export async function updateTask(id: string, patch: TaskPatch): Promise<void> {
   const sb = supabase();
   let { error } = await sb.from("tasks").update(patch).eq("id", id);
+  if (isMissingColumn(error) && "course_id" in patch) {
+    // 12를 실행하기 전 DB: 커리 없이
+    const { course_id: _c, ...rest } = patch;
+    void _c;
+    ({ error } = await sb.from("tasks").update(rest).eq("id", id));
+  }
   if (isMissingColumn(error)) {
-    const { detail: _d, lecture: _l, ...old } = patch;
+    const { detail: _d, lecture: _l, course_id: _c2, ...old } = patch;
+    void _c2;
     void _d;
     void _l;
     if (Object.keys(old).length === 0) return;
