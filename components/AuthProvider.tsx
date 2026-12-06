@@ -103,6 +103,13 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let wait = 1800;
     try {
+      // 홈 화면 위젯으로 열었으면 로고를 기다리지 않는다 (MainActivity가 ?from=widget을 붙임, 2026-12-06)
+      const url = new URL(location.href);
+      if (url.searchParams.get("from") === "widget") {
+        wait = 0;
+        url.searchParams.delete("from");
+        history.replaceState(history.state, "", url.pathname + url.search + url.hash);
+      }
       if (sessionStorage.getItem(INTRO_KEY)) wait = 0;
       else sessionStorage.setItem(INTRO_KEY, "1");
     } catch {

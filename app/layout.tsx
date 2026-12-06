@@ -6,6 +6,7 @@ import ThemeProvider from "@/components/ThemeProvider";
 import TitlesProvider from "@/components/TitlesProvider";
 import LevelWatcher from "@/components/LevelWatcher";
 import WidgetSync from "@/components/WidgetSync";
+import NativeBridge from "@/components/NativeBridge";
 import UpdateWatcher from "@/components/UpdateWatcher";
 import { THEME_BOOT_SCRIPT } from "@/lib/themes";
 import "./globals.css";
@@ -48,6 +49,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                   <UpdateWatcher />
                   <LevelWatcher />
                   <WidgetSync />
+                  <NativeBridge />
                 </TitlesProvider>
               </StudyProvider>
             </AuthProvider>

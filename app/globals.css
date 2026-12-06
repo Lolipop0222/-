@@ -2725,3 +2725,18 @@ h2 {
     animation: none;
   }
 }
+
+/* 공부 통계 「공부 도시」 오늘 건물 안테나 불빛 (components/stats/ArtCharts.tsx) */
+.art-blink {
+  animation: art-blink 1.4s steps(2, jump-none) infinite;
+}
+@keyframes art-blink {
+  50% {
+    opacity: 0.15;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .art-blink {
+    animation: none;
+  }
+}

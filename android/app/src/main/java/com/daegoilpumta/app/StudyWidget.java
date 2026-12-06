@@ -84,10 +84,7 @@ public class StudyWidget extends AppWidgetProvider {
     }
 
     private static PendingIntent open(Context context, String path, int code) {
-        Intent intent = new Intent(context, MainActivity.class);
-        intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        if (path != null) intent.putExtra(EXTRA_PATH, path);
-        return PendingIntent.getActivity(context, code, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        return WidgetKit.open(context, path, code); // 몸통(null)은 켜 둔 앱이면 보던 화면 그대로
     }
 
     static void render(Context context, AppWidgetManager manager, int id) {

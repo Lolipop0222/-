@@ -10,7 +10,7 @@ import TimerScene, { HourMarks, hasTimerScene } from "@/components/TimerScene";
 import { useStudy } from "@/components/StudyProvider";
 import { kstToday } from "@/lib/dday";
 import { hm, hms } from "@/lib/format";
-import { ETC, SUBJECTS, SUBJECT_COLOR, canLecture, detailsFor, missingTrackFor, type Subject } from "@/lib/subjects";
+import { ETC, RANKED_SUBJECTS, SUBJECTS, SUBJECT_COLOR, canLecture, detailsFor, missingTrackFor, type Subject } from "@/lib/subjects";
 import { usePlanner } from "@/lib/usePlanner";
 import { addLectures, loadLogs, useActiveCourses } from "@/lib/lectures";
 
@@ -55,6 +55,42 @@ export default function StudyTimer() {
     setCourseId(null);
     if (!canLecture(s)) setPickedLecture(false);
   }
+
+  // 홈 화면 「빠른 시작」 위젯 (2026-12-06): 앱이 꺼져 있었으면 /timer?start=과목, 켜져 있었으면 NativeBridge가 맡겨 둔 과목
+  const [quick, setQuick] = useState<string | null>(null);
+  useEffect(() => {
+    const take = () => {
+      const w = window as Window & { __dpPendingStart?: string | null };
+      let s = w.__dpPendingStart ?? null;
+      w.__dpPendingStart = null;
+      const url = new URL(location.href);
+      if (url.searchParams.has("start")) {
+        s = s ?? url.searchParams.get("start");
+        url.searchParams.delete("start");
+        history.replaceState(history.state, "", url.pathname + url.search);
+      }
+      if (s) setQuick(s);
+    };
+    const id = setTimeout(take, 0);
+    window.addEventListener("dp-quick-start", take);
+    return () => {
+      clearTimeout(id);
+      window.removeEventListener("dp-quick-start", take);
+    };
+  }, []);
+  useEffect(() => {
+    if (!quick || !study.ready || study.busy) return;
+    const id = setTimeout(() => {
+      setQuick(null);
+      const s = (RANKED_SUBJECTS as readonly string[]).includes(quick) ? (quick as Subject) : null;
+      if (!s) return;
+      if (study.running) return; // 이미 공부 중이면 그대로 (실수로 눌러도 기록이 끊기지 않게)
+      pickSubject(s);
+      setTaskId(null);
+      study.start(s, {});
+    }, 0);
+    return () => clearTimeout(id);
+  });
 
   const subjectCourses = courses.filter((c) => c.subject === picked);
   const pickedCourse = pickedLecture ? (subjectCourses.find((c) => c.id === courseId) ?? null) : null;

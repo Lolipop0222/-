@@ -6,4 +6,14 @@
     <string name="custom_url_scheme">com.daegoilpumta.app</string>
     <string name="widget_name">대품타 오늘 공부</string>
     <string name="widget_description">오늘 순공·이번 주·공부 중 시계·과목별 시간·디데이·과제를 한눈에</string>
+    <string name="widget_week_name">대품타 이번 주 그래프</string>
+    <string name="widget_week_desc">최근 7일 과목별 공부 시간 막대와 하루 평균선</string>
+    <string name="widget_ring_name">대품타 오늘 링</string>
+    <string name="widget_ring_desc">오늘 과목별 공부를 링으로, 최근 평균과 비교, 공부 중이면 흐르는 시계</string>
+    <string name="widget_grass_name">대품타 공부 잔디</string>
+    <string name="widget_grass_desc">최근 16주 날마다 공부한 양과 연속 공부 일수</string>
+    <string name="widget_dday_name">대품타 디데이</string>
+    <string name="widget_dday_desc">가장 가까운 시험·디데이를 크게</string>
+    <string name="widget_quick_name">대품타 빠른 시작</string>
+    <string name="widget_quick_desc">과목을 누르면 바로 그 과목 타이머가 시작돼요</string>
 </resources>

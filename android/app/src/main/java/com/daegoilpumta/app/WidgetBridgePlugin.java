@@ -20,7 +20,7 @@ public class WidgetBridgePlugin extends Plugin {
         JSObject data = call.getData();
         Context ctx = getContext();
         ctx.getSharedPreferences(StudyWidget.PREFS, Context.MODE_PRIVATE).edit().putString(StudyWidget.KEY, data.toString()).apply();
-        StudyWidget.updateAll(ctx);
+        WidgetKit.updateAll(ctx); // 모든 종류의 위젯
         call.resolve();
     }
 }

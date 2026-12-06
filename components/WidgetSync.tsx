@@ -5,7 +5,8 @@ import { useAuth } from "@/components/AuthProvider";
 import { useStudy } from "@/components/StudyProvider";
 import { daysUntil, ddayLabel, kstToday } from "@/lib/dday";
 import { dayToYmd } from "@/lib/lectures";
-import { kstDayNo } from "@/lib/stats";
+import { WEEKDAYS, dailySeries, kstDayNo, streaks, toRecords, weekdayOf, type DayStat } from "@/lib/stats";
+import { loadSessionsSince } from "@/lib/study";
 import { RANKED_SUBJECTS } from "@/lib/subjects";
 import { supabase } from "@/lib/supabase";
 import { useDdays } from "@/lib/useDdays";
@@ -13,7 +14,7 @@ import { hasWidget, pushWidget } from "@/lib/widget";
 
 /**
  * 안드로이드 홈 화면 위젯에 오늘 공부 정보를 넘긴다 (layout). APK(위젯 플러그인이 있는 앱)에서 로그인했을 때만 움직인다.
- * 넘기는 때: 처음·공부 기록이 바뀔 때(시작·정지)·앱을 벗어날 때·5분마다.
+ * 넘기는 때: 처음·공부 기록이 바뀔 때(시작·정지)·앱을 벗어날 때·5분마다. 그래프 위젯용 16주 합계는 10분마다 또는 기록이 바뀌면 다시 읽음.
  */
 export default function WidgetSync() {
   const auth = useAuth();
@@ -26,10 +27,14 @@ export default function WidgetSync() {
   return <Sync />;
 }
 
+/** 그래프 위젯용 날짜별 합계 (16주). 10분마다 또는 공부 기록이 바뀌면 다시 읽는다 */
+type Daily = { at: number; version: number; days: DayStat[] };
+
 function Sync() {
   const study = useStudy();
   const dd = useDdays();
   const latest = useRef<() => void>(() => {});
+  const daily = useRef<Daily | null>(null);
 
   useEffect(() => {
     latest.current = async () => {
@@ -54,7 +59,38 @@ function Sync() {
       } catch {
         // 인터넷이 끊겼으면 있는 것만
       }
-      const next = dd.ready ? dd.items.map((i) => ({ i, d: daysUntil(i.date, today) })).find((x) => x.d >= 0) : undefined;
+      const upcoming = dd.ready ? dd.items.map((i) => ({ i, d: daysUntil(i.date, today) })).filter((x) => x.d >= 0) : [];
+      const next = upcoming[0];
+      // 그래프 위젯: 16주 날짜별 합계
+      const from = monday - 15 * 7;
+      let days: DayStat[] | null = null;
+      const c = daily.current;
+      if (c && now - c.at < 10 * 60_000 && c.version === study.version && c.days[c.days.length - 1]?.day === dayNo) days = c.days;
+      else {
+        try {
+          const { recs } = toRecords(await loadSessionsSince(from * 86400_000 - 9 * 3600_000));
+          days = dailySeries(recs, from, dayNo);
+          daily.current = { at: now, version: study.version, days };
+        } catch {
+          days = c?.days[c.days.length - 1]?.day === dayNo ? c.days : null;
+        }
+      }
+      const graph = days
+        ? (() => {
+            const last7 = days.slice(-7);
+            const prev = days.slice(-15, -1).filter((x) => x.total > 0);
+            return {
+              days7: last7.map((x) => ({
+                label: x.day === dayNo ? "오늘" : WEEKDAYS[weekdayOf(x.day)],
+                by: RANKED_SUBJECTS.map((k) => Math.round(x.by[k])),
+                total: Math.round(x.total),
+              })),
+              heat: { secs: days.map((x) => Math.round(x.total)) },
+              streak: streaks(days, dayNo).current,
+              avg14: prev.length ? Math.round(prev.reduce((a, x) => a + x.total, 0) / prev.length) : 0,
+            };
+          })()
+        : {};
       const running = study.running;
       await pushWidget({
         v: 1,
@@ -69,6 +105,8 @@ function Sync() {
         dday: next ? { label: `${next.i.title} ${ddayLabel(next.d)}` } : null,
         tasks,
         lectures,
+        ...graph,
+        ddays: upcoming.slice(0, 3).map((x) => ({ title: x.i.title, days: x.d })),
       });
     };
   });
