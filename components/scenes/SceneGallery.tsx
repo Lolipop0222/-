@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useStudy } from "@/components/StudyProvider";
 import { SCENES } from "@/components/scenes/Scenes";
 import AnimatedScene from "@/components/scenes/AnimatedScene";
-import { CANDIDATE_SCENES } from "@/components/scenes/registry";
+import { MORE } from "@/components/scenes/registry";
 import { sceneData } from "@/lib/scenes";
 import { dailySeries, streaks, toRecords } from "@/lib/stats";
 import type { StudySession } from "@/lib/study";
@@ -75,8 +75,8 @@ export default function SceneGallery({ sessions, today }: { sessions: StudySessi
           ))}
         </span>
         <span className="min-w-0 flex-1">
-          <b className="block text-[14px] font-semibold">새 풍경 후보 {CANDIDATE_SCENES.length}장 보기</b>
-          <span className="block truncate text-[12px] text-muted">새벽·낮·노을·밤 — 마음에 드는 걸 골라 주세요</span>
+          <b className="block text-[14px] font-semibold">풍경 {MORE.length}장 더 보기</b>
+          <span className="block truncate text-[12px] text-muted">새벽·낮·노을·밤 — 위젯에도 띄울 수 있어요</span>
         </span>
         <ChevronRight size={18} className="shrink-0 text-faint" />
       </Link>

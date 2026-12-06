@@ -1,5 +1,5 @@
 /**
- * 낮 풍경 후보 11장 (2026-12-06, 사용자: "너무 밤만 있으니까 우울하다. 낮도 하고 새벽도 하고 더욱 다양한 테마로").
+ * 낮 풍경 10장 (2026-12-06, 사용자: "너무 밤만 있으니까 우울하다. 낮도 하고 새벽도 하고 더욱 다양한 테마로" → 후보 중 고른 것. 벚꽃길은 뺌).
  * 규칙은 밤 풍경과 같다 — 가로 400×190·정사각 200×200, 색은 .night-scene의 --dy-*·--nt-*·--s-*만, 움직임은 t(kit.tsx).
  */
 
@@ -20,60 +20,6 @@ function Meadow({ id, t, ground = 150, sun = { x: 360, y: 34, r: 14 } }: { id: s
       <path d={`M0 ${ground + 4}V${ground - 14}Q90 ${ground - 32} 190 ${ground - 16}T400 ${ground - 18}V${ground + 4}Z`} fill="var(--dy-hill)" />
       <rect x={0} y={ground} width={SW} height={SH - ground} fill="var(--dy-grass)" />
     </>
-  );
-}
-
-// ───────────────────────── 낮 1. 벚꽃길 ─────────────────────────
-/** 최근 7일이 벚나무 7그루 — 많이 한 날일수록 꽃이 풍성하다(안 한 날은 빈 가지). 꽃잎이 흩날린다 */
-function Cherry({ d, t }: P) {
-  const id = useId().replace(/:/g, "");
-  const days = d.days.slice(-7);
-  const max = Math.max(3600, ...days.map((x) => x.total));
-  const ground = 158;
-  const trees = useMemo(
-    () =>
-      days.map((day, i) => {
-        const x = 42 + i * 53;
-        const v = day.total / max;
-        const top = i < 3 ? 76 : 58;
-        const crown = Array.from({ length: Math.round(4 + v * 10) }, (_, j) => ({
-          x: x + (hash(i * 7 + j * 1.3) - 0.5) * (22 + v * 26),
-          y: ground - 46 - hash(i * 3 + j * 2.1) * (ground - 46 - top - 14) * (0.5 + v * 0.5),
-          r: 8 + hash(i + j * 0.7) * 6 * (0.6 + v),
-        }));
-        return { x, v, crown, label: day.label };
-      }),
-    [days, max],
-  );
-  const total = days.filter((x) => x.total > 0).length;
-  return (
-    <svg {...svgAttrs("벚꽃길")}>
-      <Meadow id={id} t={t} ground={ground} />
-      <path d={`M0 ${ground + 12}Q200 ${ground + 4} 400 ${ground + 12}V${ground + 22}Q200 ${ground + 14} 0 ${ground + 22}Z`} fill="var(--dy-sand)" />
-      {trees.map((tr, i) => (
-        <g key={i}>
-          <path d={`M${tr.x} ${ground + 6}L${tr.x - 2} ${ground - 40}M${tr.x - 2} ${ground - 30}l-12 -14M${tr.x - 1} ${ground - 38}l10 -16`} stroke="var(--dy-wood-2)" strokeWidth={3.4} strokeLinecap="round" fill="none" />
-          <g transform={`translate(${f(wave(t, 1, i * 0.11) * 1.2)} 0)`}>
-            {tr.crown.map((c, j) => (
-              <circle key={j} cx={f(c.x)} cy={f(c.y)} r={f(c.r)} fill={j % 3 === 0 ? "var(--dy-pink-2)" : "var(--dy-pink)"} opacity={0.95} />
-            ))}
-          </g>
-          <text x={tr.x} y={186} textAnchor="middle" fontSize="8" fill="var(--dy-ink)" opacity={0.75}>
-            {tr.label}
-          </text>
-        </g>
-      ))}
-      {/* 흩날리는 꽃잎 — 많이 핀 나무에서 더 많이 */}
-      {trees.flatMap((tr, i) =>
-        Array.from({ length: Math.round(tr.v * 5) }, (_, j) => {
-          const u = flow(t, 1, hash(i * 9 + j * 3.7));
-          const x = tr.x + 10 + u * 46 + wave(t, 2, j * 0.3) * 4;
-          const y = ground - 60 + u * 78;
-          return <ellipse key={`${i}-${j}`} cx={f(x)} cy={f(y)} rx={2.2} ry={1.3} fill="var(--dy-pink-2)" transform={`rotate(${f(u * 360)} ${f(x)} ${f(y)})`} opacity={f(Math.sin(Math.PI * u))} />;
-        }),
-      )}
-      <Header x={20} y={28} title={`벚꽃 ${total}그루 활짝`} sub="최근 7일 · 많이 한 날일수록 풍성하게" running={d.running} tone="day" />
-    </svg>
   );
 }
 
@@ -803,7 +749,6 @@ function Snowman({ d, t }: P) {
 }
 
 export const DAY_SCENES: { key: string; title: string; note: string; wide: boolean; path: string; mood: "day"; C: ComponentType<P> }[] = [
-  { key: "cherry", title: "벚꽃길", note: "최근 7일이 벚나무 7그루 — 많이 한 날일수록 꽃이 풍성하고 꽃잎이 흩날려요", wide: true, path: "/stats", mood: "day", C: Cherry },
   { key: "sunflower", title: "해바라기 밭", note: "최근 14일이 해바라기 14송이 — 키 = 그날 공부, 오늘 꽃엔 꿀벌이", wide: true, path: "/stats", mood: "day", C: Sunflowers },
   { key: "garden", title: "과목 텃밭", note: "과목마다 한 이랑 — 최근 7일 1시간마다 한 포기씩 자라요", wide: true, path: "/stats", mood: "day", C: Garden },
   { key: "beach", title: "여름 바다", note: "오늘 공부한 만큼 모래성이 높아지고, 발자국 = 연속 공부한 날", wide: true, path: "/timer", mood: "day", C: Beach },

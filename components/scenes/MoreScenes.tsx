@@ -1,8 +1,8 @@
 /**
- * 풍경 후보 10장 — 밤 8장 + 새벽 열기구·수족관 (2026-12-06, 사용자: "공부시간 통계 디자인 진짜 마음에 들어. 최소 10가지 창의적이고 아름다운 후보를 만들고 검토받아").
- * 정식 5장(Scenes.tsx)과 같은 규칙: 가로 400×190(위젯 4×2)·정사각 200×200(2×2), 색은 .night-scene의 --nt-*·--s-*만,
- * 움직임은 t(0~1, kit.tsx — 한 바퀴에 정수 번)로. 사용자가 고른 것만 남기고 나머지는 지운다.
- * 검토 화면 /stats/scenes(SceneReview)와 위젯 설정(그림 고르기)에 「후보」로 보인다. 전광판·고래는 사용자가 빼라고 해서 지움.
+ * 풍경 더 보기 — 밤 8장(등대·풍등·모닥불·오로라·눈 마을·촛불·모래시계·스노우볼) + 새벽 열기구 + 수족관 (2026-12-06).
+ * 처음엔 검토용 후보였고 사용자가 고른 것만 남겼다(전광판·고래·해파리는 뺌, 수족관은 20분마다 물고기).
+ * 정식 5장(Scenes.tsx)과 같은 규칙: 가로 400×190(위젯 4×2)·정사각 200×200(2×2), 색은 .night-scene의 --nt-*·--dy-*·--s-*만,
+ * 움직임은 t(0~1, kit.tsx — 한 바퀴에 정수 번)로. 목록은 registry.ts, 화면은 /stats/scenes(SceneReview)와 위젯 설정.
  */
 
 import { useId, useMemo, type ComponentType } from "react";
@@ -718,9 +718,9 @@ function SnowGlobe({ d, t }: P) {
 
 /** mood = 그림의 시간대 (검토 화면에서 묶어 보여 줌). night = 지금 시각 따라 하늘이 바뀌는 밤 풍경 */
 export type Mood = "dawn" | "day" | "dusk" | "night";
-export type CandidateDef = { key: string; title: string; note: string; wide: boolean; path: string; mood: Mood; C: ComponentType<{ d: SceneData; t?: number }> };
+export type MoreSceneDef = { key: string; title: string; note: string; wide: boolean; path: string; mood: Mood; C: ComponentType<{ d: SceneData; t?: number }> };
 
-export const CANDIDATES: CandidateDef[] = [
+export const MORE_SCENES: MoreSceneDef[] = [
   { key: "lighthouse", title: "등대와 밤바다", note: "빛줄기가 닿는 거리 = 오늘, 배 7척의 불빛 = 최근 7일", wide: true, path: "/stats", mood: "night", C: Lighthouse },
   { key: "lanterns", title: "풍등 축제", note: "최근 14일이 풍등 14개 — 많이 한 날일수록 높이 날아요 (위 띠 = 많이 한 과목)", wide: true, path: "/stats", mood: "night", C: SkyLanterns },
   { key: "campfire", title: "모닥불 캠핑", note: "오늘 공부할수록 불이 커지고, 연속으로 공부한 날만큼 장작이 쌓여요", wide: true, path: "/timer", mood: "night", C: Campfire },

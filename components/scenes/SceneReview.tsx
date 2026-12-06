@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { AppLoader } from "@/components/BrandLoader";
 import { useStudy } from "@/components/StudyProvider";
 import AnimatedScene from "@/components/scenes/AnimatedScene";
-import { CANDIDATE_SCENES, MOODS, type SceneDef } from "@/components/scenes/registry";
+import { ALL_SCENES, MOODS, type SceneDef } from "@/components/scenes/registry";
 import { ErrorText, Segmented } from "@/components/ui";
 import { sampleSceneData, sceneData, type SceneData } from "@/lib/scenes";
 import { dailySeries, dayNoStart, kstDayNo, streaks, toRecords } from "@/lib/stats";
@@ -14,8 +14,8 @@ import { koreanError } from "@/lib/supabase";
 const SOURCES = ["내 기록", "예시"] as const;
 
 /**
- * 새 풍경 후보 검토 (/stats/scenes, 2026-12-06). 사용자가 고른 것만 남기고 지운다.
- * 새벽·낮·노을·밤으로 묶고, 번호를 붙여 "몇 번이 좋아요"라고 말하기 쉽게. 기록이 적으면 「예시」로 차오른 모습을 본다.
+ * 풍경 모음 (/stats/scenes, 2026-12-06). 처음 5장 + 후보 중 사용자가 고른 것, 새벽·낮·노을·밤으로 묶어 번호를 붙인다
+ * ("몇 번 바꿔 줘"라고 말하기 쉽게). 기록이 적으면 「예시」로 차오른 모습을 본다.
  */
 export default function SceneReview() {
   const study = useStudy();
@@ -53,12 +53,12 @@ export default function SceneReview() {
 
   let no = 0;
   const num = new Map<string, number>();
-  for (const m of MOODS) for (const s of CANDIDATE_SCENES.filter((x) => x.mood === m.mood)) num.set(s.key, ++no);
+  for (const m of MOODS) for (const s of ALL_SCENES.filter((x) => x.mood === m.mood)) num.set(s.key, ++no);
 
   return (
     <div className="space-y-4">
       <p className="text-[13px] leading-relaxed text-muted">
-        후보 {CANDIDATE_SCENES.length}장이에요. 마음에 드는 번호를 알려 주면 그것만 남기고 정리할게요. 안드로이드 위젯 「설정」에서도 미리 띄워 볼 수 있어요.
+        내 공부로 그린 풍경 {ALL_SCENES.length}장이에요. 안드로이드 앱에서는 홈 화면 위젯을 길게 눌러 「설정」에서 어떤 그림을 띄울지 골라요.
       </p>
       <Segmented items={SOURCES} value={source} onChange={setSource} />
       {error && source === "내 기록" && <ErrorText>{error}</ErrorText>}
@@ -66,7 +66,7 @@ export default function SceneReview() {
         !error && <AppLoader label="풍경 그리는 중…" />
       ) : (
         MOODS.map((m) => {
-          const list = CANDIDATE_SCENES.filter((x) => x.mood === m.mood);
+          const list = ALL_SCENES.filter((x) => x.mood === m.mood);
           if (!list.length) return null;
           return (
             <section key={m.mood} className="space-y-3 pt-2">

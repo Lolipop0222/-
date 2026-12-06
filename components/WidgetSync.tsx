@@ -113,19 +113,19 @@ function Sync() {
         ddays: upcoming.slice(0, 3).map((x) => ({ title: x.i.title, days: x.d })),
       });
       // 밤 풍경 위젯: 놓인 것만(위젯마다 고른 그림), 내용(오늘·최근 14일·시각·공부 중)이 바뀌었을 때만 PNG로 굽는다.
-      // 새 APK(v2)는 움직임 16장, 예전 APK는 한 장.
+      // 새 APK(v2)는 움직임 32장, 예전 APK는 한 장.
       if (days && !sceneBusy.current) {
         const { keys, version } = await installedScenes();
         if (version >= 2 && !catalogSent.current) {
           // 위젯 설정 화면(어떤 그림을 띄울지 고르기)에 보일 목록 — 앱을 열 때 한 번
           catalogSent.current = true;
           const { ALL_SCENES } = await import("@/components/scenes/registry");
-          await pushSceneCatalog(ALL_SCENES.map((x) => ({ key: x.key, title: x.title, wide: x.wide, candidate: !!x.candidate, path: x.path })));
+          await pushSceneCatalog(ALL_SCENES.map((x) => ({ key: x.key, title: x.title, wide: x.wide, candidate: false, path: x.path })));
         }
         if (keys.length) {
           const runSubj = running && !running.lecture && running.subject !== "기타" ? running.subject : null;
           const sd = sceneData(days, dayNo, now, runSubj, streaks(days, dayNo).current);
-          // 공부 중이면 5분 단위로만 다시 굽는다 (움직임 16장은 무거워서)
+          // 공부 중이면 5분 단위로만 다시 굽는다 (움직임 32장은 무거워서)
           const sig = JSON.stringify([keys, version, sd.hour, sd.running, Math.round(s.todaySec / (runSubj ? 300 : 60)), sd.days.map((x) => Math.round(x.total / 60))]);
           if (sig !== sceneSig.current) {
             sceneBusy.current = true;

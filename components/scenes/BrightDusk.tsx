@@ -1,5 +1,5 @@
 /**
- * 노을 풍경 후보 4장 (2026-12-06, 사용자: "너무 밤만 있으니까 우울하다. 낮도 하고 새벽도 하고 더욱 다양한 테마로").
+ * 노을 풍경 3장 (2026-12-06, 새벽·낮·노을 후보 중 사용자가 고른 것. 노을 요트는 뺌).
  * 규칙은 밤 풍경과 같다 — 가로 400×190, 색은 .night-scene의 --dy-*·--nt-*·--s-*만, 움직임은 t(kit.tsx).
  */
 
@@ -8,76 +8,6 @@ import { clockHm, type SceneData } from "@/lib/scenes";
 import { BrightSky, Header, SH, SW, TAU, f, flow, hash, subjColor, svgAttrs, todayRatio, topIdx, unitColors, wave } from "@/components/scenes/kit";
 
 type P = { d: SceneData; t?: number };
-
-// ───────────────────────── 노을 1. 노을 요트 ─────────────────────────
-/** 최근 7일이 요트 7척 — 돛 높이 = 그날 공부, 돛 색 = 그날 가장 많이 한 과목. 해가 바다에 길게 비친다 */
-function Yachts({ d, t }: P) {
-  const id = useId().replace(/:/g, "");
-  const sea = 118;
-  const days = d.days.slice(-7);
-  const max = Math.max(3600, ...days.map((x) => x.total));
-  return (
-    <svg {...svgAttrs("노을 요트")}>
-      <defs>
-        <linearGradient id={`${id}sea`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="var(--dy-dusk-2)" />
-          <stop offset="1" stopColor="var(--dy-dusk-sea)" />
-        </linearGradient>
-      </defs>
-      <BrightSky id={id} light="dusk" w={SW} h={SH} sun={{ x: 300, y: sea - 4, r: 18 }} clouds={3} t={t} />
-      <path d={`M0 ${sea}V${sea - 10}Q40 ${sea - 22} 90 ${sea - 8}L110 ${sea}Z`} fill="var(--dy-dusk-ink)" opacity={0.7} />
-      <rect x={0} y={sea} width={SW} height={SH - sea} fill={`url(#${id}sea)`} />
-      {/* 해 그림자 */}
-      {Array.from({ length: 10 }, (_, i) => (
-        <line
-          key={i}
-          x1={f(300 - 22 + i * 1.6)}
-          x2={f(300 + 22 - i * 1.6)}
-          y1={sea + 4 + i * 6.5}
-          y2={sea + 4 + i * 6.5}
-          stroke="var(--dy-dusk-3)"
-          strokeWidth={1.6}
-          strokeDasharray="8 5"
-          strokeDashoffset={f(flow(t, 1, i * 0.1) * 13 * (i % 2 ? 1 : -1))}
-          opacity={0.8 - i * 0.06}
-        />
-      ))}
-      {days.map((day, i) => {
-        const x = 30 + i * 52;
-        const y = sea + 22 + (i % 2) * 18 + wave(t, 2, i * 0.13) * 1.5;
-        const v = day.total / max;
-        const k = topIdx(day.by);
-        const mast = day.total > 0 ? 14 + v * 46 : 6;
-        const tilt = wave(t, 1, i * 0.13) * 3;
-        return (
-          <g key={i}>
-            <g transform={`rotate(${f(tilt)} ${x} ${f(y)})`}>
-              <line x1={x} y1={f(y)} x2={x} y2={f(y - mast)} stroke="var(--dy-dusk-ink)" strokeWidth={1.2} />
-              {day.total > 0 && (
-                <>
-                  <path d={`M${x + 1} ${f(y - mast)}Q${f(x + 6 + v * 14 + wave(t, 2, i * 0.2) * 1.5)} ${f(y - mast * 0.5)} ${x + 1} ${f(y - 4)}Z`} fill={k >= 0 ? subjColor(k) : "var(--dy-cream)"} />
-                  <path d={`M${x - 1} ${f(y - mast * 0.8)}L${f(x - 6 - v * 8)} ${f(y - 4)}H${x - 1}Z`} fill="var(--dy-cream)" />
-                </>
-              )}
-              <path d={`M${x - 14} ${f(y - 3)}H${x + 14}L${x + 9} ${f(y + 3)}H${x - 10}Z`} fill="var(--dy-dusk-ink)" />
-            </g>
-            <path d={`M${x - 12} ${f(y + 5)}h24`} stroke="var(--dy-dusk-3)" strokeWidth={0.8} opacity={0.5} strokeDasharray="3 3" strokeDashoffset={f(flow(t, 1, i * 0.2) * 6)} />
-            <text x={x} y={f(y + 14)} textAnchor="middle" fontSize="7" fill="var(--dy-cream)" opacity={0.9}>
-              {day.label}
-            </text>
-          </g>
-        );
-      })}
-      {[0, 1].map((i) => {
-        const x = 200 + i * 22 + wave(t, 1, i * 0.3) * 6;
-        const y = 58 + i * 9;
-        const w = wave(t, 3, i * 0.3) * 4;
-        return <path key={i} d={`M${f(x - 7)} ${f(y - w)}Q${f(x - 3)} ${y - 3} ${f(x)} ${y}Q${f(x + 3)} ${y - 3} ${f(x + 7)} ${f(y - w)}`} stroke="var(--dy-dusk-ink)" strokeWidth={1.3} fill="none" />;
-      })}
-      <Header x={20} y={28} title={`이번 주 ${clockHm(d.weekSec)}`} sub="요트 7척 = 최근 7일 · 돛 = 그날 공부" running={d.running} />
-    </svg>
-  );
-}
 
 // ───────────────────────── 노을 2. 노을 관람차 ─────────────────────────
 /** 관람차 칸 14개 = 최근 14일 (불 켜진 칸 = 공부한 날, 색 = 그날 가장 많이 한 과목). 테두리 전구가 돌며 반짝인다 */
@@ -324,7 +254,6 @@ function Hanok({ d, t }: P) {
 }
 
 export const DUSK_SCENES: { key: string; title: string; note: string; wide: boolean; path: string; mood: "dusk"; C: ComponentType<P> }[] = [
-  { key: "yachts", title: "노을 요트", note: "최근 7일이 요트 7척 — 돛 높이 = 그날 공부, 돛 색 = 가장 많이 한 과목", wide: true, path: "/stats", mood: "dusk", C: Yachts },
   { key: "ferris", title: "노을 관람차", note: "관람차 14칸 = 최근 14일, 공부한 날마다 불이 켜져요 (맨 위가 오늘)", wide: true, path: "/stats", mood: "dusk", C: Ferris },
   { key: "bike", title: "노을 자전거길", note: "강변을 달리는 자전거 — 뒤에 날리는 리본 = 오늘 공부한 과목", wide: true, path: "/timer", mood: "dusk", C: Bike },
   { key: "hanok", title: "한옥 마을 노을", note: "감 = 오늘 20분마다 하나, 처마 밑 초롱 7개 = 최근 7일", wide: true, path: "/stats", mood: "dusk", C: Hanok },
