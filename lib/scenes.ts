@@ -5,6 +5,11 @@
 
 import { WEEKDAYS, weekdayOf, type DayStat, type Rec } from "@/lib/stats";
 import { RANKED_SUBJECTS, type RankedSubject } from "@/lib/subjects";
+import type { Course, LectureLog } from "@/lib/lectures";
+import type { StudySession } from "@/lib/study";
+
+/** 인강 그림(components/scenes/LectureScenes.tsx)용 — 커리·날짜별 강 수·인강 기록(최근 16주, 커리에 이은 것 포함) */
+export type LecturePack = { courses: Course[]; logs: LectureLog[]; sessions: StudySession[] };
 
 export type SceneDay = { day: number; label: string; total: number; by: number[] };
 export type SceneData = {
@@ -19,6 +24,8 @@ export type SceneData = {
   running: RankedSubject | null;
   /** 통계 그림(components/scenes/StatScenes.tsx)용 — 최근 16주 기록 하나하나. 없으면 통계 그림은 빈 그래프 */
   st?: { today: number; recs: Rec[] };
+  /** 인강 그림용 (12 전 DB·인강 표를 못 읽으면 없음 → 인강 그림은 "커리를 등록하면" 안내) */
+  lec?: LecturePack;
 };
 
 const KST = 9 * 3600_000;
@@ -26,7 +33,7 @@ const KST = 9 * 3600_000;
 export const kstHour = (now: number) => Math.floor(((now + KST) % 86_400_000) / 3_600_000);
 
 /** days는 오늘까지 15일 이상 (빈 날도 0으로) */
-export function sceneData(days: DayStat[], today: number, now: number, running: string | null, streak: number, recs?: Rec[]): SceneData {
+export function sceneData(days: DayStat[], today: number, now: number, running: string | null, streak: number, recs?: Rec[], lec?: LecturePack | null): SceneData {
   const last = days.filter((d) => d.day <= today).slice(-15);
   const toScene = (d: DayStat): SceneDay => ({
     day: d.day,
@@ -49,6 +56,7 @@ export function sceneData(days: DayStat[], today: number, now: number, running: 
     streak,
     running: running && (RANKED_SUBJECTS as readonly string[]).includes(running) ? (running as RankedSubject) : null,
     st: recs ? { today, recs } : undefined,
+    lec: lec ?? undefined,
   };
 }
 
@@ -85,7 +93,56 @@ export function sampleSceneData(now: number): SceneData {
     streak: 9,
     running: null,
     st: { today, recs: sampleRecs(today) },
+    lec: sampleLectures(today),
   };
+}
+
+/** 「예시」용 가짜 커리 4개 (하나는 완강) — 날짜마다 0~3강, 들은 날은 저녁에 1강 40분쯤 */
+function sampleLectures(today: number): LecturePack {
+  const h = (i: number) => {
+    const x = Math.sin(i * 91.17 + 3.7) * 43758.5453;
+    return x - Math.floor(x);
+  };
+  const ymd = (d: number) => new Date(d * 86_400_000).toISOString().slice(0, 10);
+  const iso = (d: number, min: number) => new Date((d * 86_400 + min * 60) * 1000 - KST).toISOString();
+  const mk = (id: string, title: string, subject: RankedSubject, total: number, base: number, startAgo: number, target: number | null): Course => ({
+    id,
+    title,
+    teacher: null,
+    subject,
+    detail: null,
+    total,
+    base_count: base,
+    minutes_per: null,
+    speed: 1.5,
+    start_date: ymd(today - startAgo),
+    target_date: target === null ? null : ymd(today + target),
+    archived: false,
+    created_at: iso(today - startAgo, 600),
+  });
+  const courses = [
+    mk("c1", "수능특강 수학Ⅰ", "수학", 48, 6, 30, 16),
+    mk("c2", "올인원 영어 독해", "영어", 36, 0, 24, null),
+    mk("c3", "개념의 나비효과 문학", "국어", 30, 4, 40, 4),
+    mk("c4", "한국사 한 번에 끝내기", "역사", 20, 0, 60, null),
+  ];
+  const logs: LectureLog[] = [];
+  const sessions: StudySession[] = [];
+  const left = new Map(courses.map((c) => [c.id, c.total - c.base_count]));
+  for (let d = today - 60; d <= today; d++) {
+    courses.forEach((c, k) => {
+      if (d < today - (k === 3 ? 60 : k === 2 ? 40 : k === 1 ? 24 : 30)) return;
+      const r = h(d * 3 + k);
+      const n = k === 3 ? (r < 0.5 ? 1 : 0) : r < 0.35 ? 0 : r < 0.7 ? 1 : r < 0.92 ? 2 : 3;
+      const m = Math.min(n, left.get(c.id)! - (k === 2 ? 3 : 0));
+      if (m <= 0) return;
+      left.set(c.id, left.get(c.id)! - m);
+      logs.push({ course_id: c.id, day: ymd(d), count: m });
+      const sec = m * (34 + Math.floor(h(d + k * 7) * 14)) * 60;
+      sessions.push({ id: `${c.id}-${d}`, subject: c.subject, started_at: iso(d, 19 * 60 + k * 50), ended_at: iso(d, 19 * 60 + k * 50 + sec / 60), away_count: 0, duration: sec, task_id: null, label: null, detail: null, lecture: true, manual: false, course_id: c.id });
+    });
+  }
+  return { courses, logs, sessions };
 }
 
 /** 「예시」용 16주 가짜 기록 — 저녁 위주, 주말엔 낮에도, 과목은 날마다 돌아가며 (고정 값이라 그릴 때마다 같다) */

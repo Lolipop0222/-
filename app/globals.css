@@ -2864,6 +2864,8 @@ h2 {
   --faint: #7a7ea6;
   --accent: #ffd27a;
   --brand-gold: #e6b84a;
+  --study: #8fb4ff; /* 인강 그림 「순공 vs 인강」의 순공 (금빛 --accent와 인강 금색이 겹쳐서) */
+  --warn: #ffb547;
   --danger: #ff5a5a;
   --live: #3ddc84;
 }

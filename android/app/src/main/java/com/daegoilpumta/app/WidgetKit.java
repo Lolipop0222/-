@@ -22,7 +22,7 @@ import org.json.JSONObject;
  * 위젯들이 같이 쓰는 것 (2026-12-06): 웹이 넘긴 JSON 읽기, 한국 날짜, 시간 글자, 앱 열기, 모든 위젯 다시 그리기.
  * 위젯 종류: StudyWidget(오늘 공부) · WeekWidget(이번 주 그래프) · RingWidget(오늘 링) · GrassWidget(공부 잔디)
  *            · DdayWidget(디데이) · QuickWidget(빠른 시작)
- *            · 밤 풍경 SceneWidget: CityWidget · DeskWidget · JarsWidget · TrainWidget · MoonWidget
+ *            · 밤 풍경 SceneWidget: CityWidget · DeskWidget · JarsWidget · TrainWidget · MoonWidget · 인강 LectureWidget · LectureRingWidget
  */
 public final class WidgetKit {
 

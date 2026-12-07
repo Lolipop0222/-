@@ -34,6 +34,12 @@ export type Course = {
 export type CourseInput = Omit<Course, "id" | "archived" | "created_at">;
 export type LectureLog = { course_id: string; day: string; count: number };
 
+/** 커리·강 수가 바뀌면 알린다 — 홈 화면 인강 위젯(WidgetSync)이 다시 굽는다 */
+export const LECTURES_CHANGED = "dp-lectures-changed";
+const changed = () => {
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(LECTURES_CHANGED));
+};
+
 const COURSE_COLS = "id, title, teacher, subject, detail, total, base_count, minutes_per, speed, start_date, target_date, archived, created_at";
 
 /** 12를 실행하기 전 DB (표·열·함수 없음) */
@@ -78,6 +84,7 @@ const clean = (c: CourseInput) => ({
 export async function addCourse(c: CourseInput): Promise<Course> {
   const { data, error } = await supabase().from("lecture_courses").insert(clean(c)).select(COURSE_COLS).single();
   if (error) throw error;
+  changed();
   return normalizeCourse(data as Course);
 }
 
@@ -86,11 +93,13 @@ export async function updateCourse(id: string, c: Partial<CourseInput> & { archi
   if (c.title !== undefined) Object.assign(patch, clean(c as CourseInput));
   const { error } = await supabase().from("lecture_courses").update(patch).eq("id", id);
   if (error) throw error;
+  changed();
 }
 
 export async function deleteCourse(id: string): Promise<void> {
   const { error } = await supabase().from("lecture_courses").delete().eq("id", id);
   if (error) throw error;
+  changed();
 }
 
 export async function loadLogs(): Promise<LectureLog[]> {
@@ -107,6 +116,7 @@ export async function setDayCount(courseId: string, day: string, count: number):
       ? await sb.from("lecture_logs").delete().eq("course_id", courseId).eq("day", day)
       : await sb.from("lecture_logs").upsert({ course_id: courseId, day, count }, { onConflict: "course_id,day" });
   if (error) throw error;
+  changed();
 }
 
 /** 지금 기록에 n강을 더한다 (logs = 지금 알고 있는 기록) */
@@ -115,6 +125,16 @@ export async function addLectures(logs: LectureLog[], courseId: string, day: str
   const next = Math.max(0, cur + n);
   await setDayCount(courseId, day, next);
   return next;
+}
+
+/** 위젯·위젯 그림 모음용: 커리·날짜별 강 수 + 이미 읽은 공부 기록 중 인강. 12 전 DB·인터넷이 끊기면 null */
+export async function loadLecturePack(sessions: StudySession[]): Promise<{ courses: Course[]; logs: LectureLog[]; sessions: StudySession[] } | null> {
+  try {
+    const [courses, logs] = await Promise.all([loadCourses(), loadLogs()]);
+    return { courses, logs, sessions: sessions.filter((s) => s.lecture && s.subject !== "기타") };
+  } catch {
+    return null;
+  }
 }
 
 /** 인강 기록만 (since ms 이후 시작). course_id 열이 없는 DB면 연결 없이 */

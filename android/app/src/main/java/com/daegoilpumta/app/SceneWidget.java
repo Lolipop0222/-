@@ -47,7 +47,7 @@ public abstract class SceneWidget extends WidgetKit.ArtWidget {
     }
 
     static SceneWidget[] all() {
-        return new SceneWidget[] { new CityWidget(), new DeskWidget(), new JarsWidget(), new TrainWidget(), new MoonWidget() };
+        return new SceneWidget[] { new CityWidget(), new DeskWidget(), new JarsWidget(), new TrainWidget(), new MoonWidget(), new LectureWidget(), new LectureRingWidget() };
     }
 
     static SharedPreferences prefs(Context context) {

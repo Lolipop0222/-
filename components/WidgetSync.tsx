@@ -4,14 +4,14 @@ import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/components/AuthProvider";
 import { useStudy } from "@/components/StudyProvider";
 import { daysUntil, ddayLabel, kstToday } from "@/lib/dday";
-import { dayToYmd } from "@/lib/lectures";
+import { LECTURES_CHANGED, dayToYmd, loadLecturePack } from "@/lib/lectures";
 import { WEEKDAYS, dailySeries, kstDayNo, streaks, toRecords, weekdayOf, type DayStat, type Rec } from "@/lib/stats";
 import { loadSessionsSince } from "@/lib/study";
 import { RANKED_SUBJECTS } from "@/lib/subjects";
 import { supabase } from "@/lib/supabase";
 import { useDdays } from "@/lib/useDdays";
 import { hasWidget, installedScenes, pushSceneCatalog, pushScenes, pushWidget } from "@/lib/widget";
-import { sceneData } from "@/lib/scenes";
+import { sceneData, type LecturePack } from "@/lib/scenes";
 
 /**
  * 안드로이드 홈 화면 위젯에 오늘 공부 정보를 넘긴다 (layout). APK(위젯 플러그인이 있는 앱)에서 로그인했을 때만 움직인다.
@@ -29,7 +29,7 @@ export default function WidgetSync() {
 }
 
 /** 그래프 위젯용 날짜별 합계 (16주). 10분마다 또는 공부 기록이 바뀌면 다시 읽는다 */
-type Daily = { at: number; version: number; days: DayStat[]; recs: Rec[] };
+type Daily = { at: number; version: number; lecVer: number; days: DayStat[]; recs: Rec[]; lec: LecturePack | null };
 
 function Sync() {
   const study = useStudy();
@@ -39,6 +39,8 @@ function Sync() {
   const sceneSig = useRef("");
   const sceneBusy = useRef(false);
   const catalogSent = useRef(false);
+  // 인강 커리·강 수가 바뀐 횟수 (lib/lectures가 알림) — 바뀌면 16주 캐시를 버리고 다시 읽는다
+  const lecVer = useRef(0);
 
   useEffect(() => {
     latest.current = async () => {
@@ -69,15 +71,20 @@ function Sync() {
       const from = monday - 15 * 7;
       let days: DayStat[] | null = null;
       let recs: Rec[] = [];
+      let lec: LecturePack | null = null;
       const c = daily.current;
-      if (c && now - c.at < 10 * 60_000 && c.version === study.version && c.days[c.days.length - 1]?.day === dayNo) ({ days, recs } = c);
+      if (c && now - c.at < 10 * 60_000 && c.version === study.version && c.lecVer === lecVer.current && c.days[c.days.length - 1]?.day === dayNo) ({ days, recs, lec } = c);
       else {
         try {
-          recs = toRecords(await loadSessionsSince(from * 86400_000 - 9 * 3600_000)).recs;
+          const ver = lecVer.current;
+          const ss = await loadSessionsSince(from * 86400_000 - 9 * 3600_000);
+          recs = toRecords(ss).recs;
           days = dailySeries(recs, from, dayNo);
-          daily.current = { at: now, version: study.version, days, recs };
+          // 인강 그림(LectureScenes)용 커리·강 수 — 12 전 DB면 null
+          lec = await loadLecturePack(ss);
+          daily.current = { at: now, version: study.version, lecVer: ver, days, recs, lec };
         } catch {
-          if (c?.days[c.days.length - 1]?.day === dayNo) ({ days, recs } = c);
+          if (c?.days[c.days.length - 1]?.day === dayNo) ({ days, recs, lec } = c);
         }
       }
       const graph = days
@@ -125,9 +132,10 @@ function Sync() {
         }
         if (keys.length) {
           const runSubj = running && !running.lecture && running.subject !== "기타" ? running.subject : null;
-          const sd = sceneData(days, dayNo, now, runSubj, streaks(days, dayNo).current, recs);
+          const sd = sceneData(days, dayNo, now, runSubj, streaks(days, dayNo).current, recs, lec);
+          const lecSig = lec ? [lec.courses.map((x) => `${x.id}${x.total}${x.base_count}${x.archived}${x.target_date}${x.title}`).join(), lec.logs.map((x) => `${x.day}${x.count}`).join(), lec.sessions.length] : 0;
           // 공부 중이면 5분 단위로만 다시 굽는다 (움직임 여러 장은 무거워서)
-          const sig = JSON.stringify([keys, version, px, sd.hour, sd.running, Math.round(s.todaySec / (runSubj ? 300 : 60)), sd.days.map((x) => Math.round(x.total / 60))]);
+          const sig = JSON.stringify([keys, version, px, sd.hour, sd.running, Math.round(s.todaySec / (runSubj ? 300 : 60)), sd.days.map((x) => Math.round(x.total / 60)), lecSig]);
           if (sig !== sceneSig.current) {
             sceneBusy.current = true;
             try {
@@ -160,6 +168,21 @@ function Sync() {
     const id = setTimeout(() => latest.current(), 800);
     return () => clearTimeout(id);
   }, [study.version, runningId, dd.ready]);
+
+  // 인강 커리·강 수가 바뀌면 (인강 탭에서 +1강 등) — 공부 기록이 아니라 study.version이 안 바뀐다
+  useEffect(() => {
+    let id: ReturnType<typeof setTimeout> | undefined;
+    const on = () => {
+      lecVer.current++;
+      clearTimeout(id);
+      id = setTimeout(() => latest.current(), 1500);
+    };
+    window.addEventListener(LECTURES_CHANGED, on);
+    return () => {
+      window.removeEventListener(LECTURES_CHANGED, on);
+      clearTimeout(id);
+    };
+  }, []);
 
   // 앱을 벗어날 때·돌아올 때(위젯 설정에서 그림을 바꾸고 오면 새 그림을 굽는다)·5분마다
   useEffect(() => {

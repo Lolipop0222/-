@@ -26,4 +26,8 @@
     <string name="widget_train_desc">최근 7일이 객차 7량, 공부한 날일수록 불 켜진 밤 열차</string>
     <string name="widget_moon_name">대품타 오늘의 달</string>
     <string name="widget_moon_desc">오늘 공부한 만큼 차오르는 달, 평균을 채우면 보름달</string>
+    <string name="widget_lecture_name">대품타 인강</string>
+    <string name="widget_lecture_desc">듣는 커리마다 진도·남은 강·예상 완강일 (길게 눌러 설정에서 다른 인강 그림으로)</string>
+    <string name="widget_lecture_ring_name">대품타 인강 진도</string>
+    <string name="widget_lecture_ring_desc">가장 최근에 들은 커리의 진도 고리와 예상 완강일</string>
 </resources>

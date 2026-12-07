@@ -176,6 +176,29 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_moon_info" />
         </receiver>
+        <!-- 인강 위젯 (2026-12-07, SceneWidget — 그림은 웹 components/scenes/LectureScenes.tsx) -->
+        <receiver
+            android:name=".LectureWidget"
+            android:exported="false"
+            android:label="@string/widget_lecture_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_lecture_info" />
+        </receiver>
+        <receiver
+            android:name=".LectureRingWidget"
+            android:exported="false"
+            android:label="@string/widget_lecture_ring_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_lecture_ring_info" />
+        </receiver>
     </application>
 
     <!-- Permissions -->

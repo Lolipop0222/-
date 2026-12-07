@@ -6,7 +6,8 @@ import { useStudy } from "@/components/StudyProvider";
 import AnimatedScene from "@/components/scenes/AnimatedScene";
 import { ALL_SCENES, MOODS, type SceneDef } from "@/components/scenes/registry";
 import { ErrorText, Segmented } from "@/components/ui";
-import { sampleSceneData, sceneData, type SceneData } from "@/lib/scenes";
+import { sampleSceneData, sceneData, type LecturePack, type SceneData } from "@/lib/scenes";
+import { loadLecturePack } from "@/lib/lectures";
 import { dailySeries, dayNoStart, kstDayNo, streaks, toRecords } from "@/lib/stats";
 import { loadSessionsSince, type StudySession } from "@/lib/study";
 import { koreanError } from "@/lib/supabase";
@@ -22,6 +23,7 @@ export default function SceneReview() {
   const study = useStudy();
   const [now, setNow] = useState<number | null>(null);
   const [sessions, setSessions] = useState<StudySession[] | null>(null);
+  const [lec, setLec] = useState<LecturePack | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [source, setSource] = useState<(typeof SOURCES)[number]>("내 기록");
   // 안드로이드 앱이면 홈 화면에 놓인 위젯과 그 크기 (잘림을 살펴볼 때 스크린샷으로 받으려고, 2026-12-07)
@@ -46,7 +48,12 @@ export default function SceneReview() {
     if (today === null) return;
     let alive = true;
     loadSessionsSince(dayNoStart(today - 111)).then(
-      (s) => alive && setSessions(s),
+      (s) => {
+        if (!alive) return;
+        setSessions(s);
+        // 인강 그림용 커리·강 수
+        loadLecturePack(s).then((p) => alive && setLec(p));
+      },
       (e) => alive && setError(koreanError(e)),
     );
     return () => {
@@ -59,8 +66,8 @@ export default function SceneReview() {
     // 통계 그림(12주 흐름·추세)까지 그리려고 16주를 읽는다
     const { recs } = toRecords(sessions);
     const days = dailySeries(recs, today - 111, today);
-    return sceneData(days, today, now, running, streaks(days, today).current, recs);
-  }, [sessions, now, today, running]);
+    return sceneData(days, today, now, running, streaks(days, today).current, recs, lec);
+  }, [sessions, now, today, running, lec]);
   const data = source === "예시" && now !== null ? sampleSceneData(now) : mine;
 
   let no = 0;

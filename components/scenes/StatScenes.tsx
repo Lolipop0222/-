@@ -43,7 +43,7 @@ const recent = (d: SceneData, n: number) => {
 };
 
 /** 위젯 틀: 바탕 + 제목(왼쪽) + 한 줄 설명(가로는 오른쪽, 정사각은 제목 아래) + 그래프 자리 */
-function Frame({ label, wide, title, sub, children }: { label: string; wide: boolean; title: string; sub: string; children: ReactNode }) {
+export function Frame({ label, wide, title, sub, children }: { label: string; wide: boolean; title: string; sub: string; children: ReactNode }) {
   const id = useId().replace(/:/g, "");
   const w = wide ? FW : SQ; // 가로는 탭 가로 홈 화면 4×2 비율(448×190, kit.tsx PAD)
   const h = wide ? SH : SQ;
