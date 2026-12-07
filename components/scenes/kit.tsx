@@ -185,8 +185,15 @@ export const PAD = 24;
 export const FW = SW + 2 * PAD;
 /** 과목 순서(국영수사과역) k번째 색 */
 export const subjColor = (k: number) => `var(--s-${["kor", "eng", "math", "soc", "sci", "his"][k]})`;
-/** 오늘 정도 (0~1): 공부 중이면 1, 아니면 오늘 ÷ max(최근 평균, 2시간) */
-export const todayLevel = (d: { running: unknown; todaySec: number; avg14: number }) => (d.running ? 1 : Math.min(1, d.todaySec / Math.max(d.avg14, 7200)));
+/**
+ * 그림이 "끝까지" 차는 공부 시간 (2026-12-07 사용자: "공부 별로 안 했는데 다 채워지니까 동기부여가 안 돼, 12시간 이상을 해야지 뭐든지 끝까지").
+ * 하루짜리(오늘·그날) 그림은 그날 12시간, 과목별 이번 주 그림은 그 과목 12시간이면 끝까지 — 예전처럼 내 최고·평균에 맞추거나 공부 중이면 최대로 올리지 않는다.
+ */
+export const FULL_SEC = 12 * 3600;
+/** sec ÷ 12시간 (0~1) */
+export const fullness = (sec: number) => Math.min(1, Math.max(0, sec / FULL_SEC));
+/** 오늘 정도 (0~1) = 오늘 ÷ 12시간 (빛·밝기용) */
+export const todayLevel = (d: { todaySec: number }) => fullness(d.todaySec);
 export const svgAttrs = (label: string, w = SW, h = SH) => ({
   xmlns: "http://www.w3.org/2000/svg",
   // 가로 그림은 양옆 PAD만큼 넓게 보인다 (위 PAD 설명)
@@ -196,5 +203,5 @@ export const svgAttrs = (label: string, w = SW, h = SH) => ({
   role: "img",
   "aria-label": label,
 });
-/** 오늘 ÷ max(최근 평균, 2시간) (0~1) — "몇 %"로 보여 주는 그림용. 공부 중이어도 올려 주지 않는다 */
-export const todayRatio = (d: { todaySec: number; avg14: number }) => Math.min(1, d.todaySec / Math.max(d.avg14, 7200));
+/** 오늘 ÷ 12시간 (0~1) — "몇 %"로 보여 주는 그림용 (todayLevel과 같다) */
+export const todayRatio = (d: { todaySec: number }) => fullness(d.todaySec);

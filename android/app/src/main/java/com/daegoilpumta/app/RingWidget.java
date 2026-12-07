@@ -7,7 +7,7 @@ import android.view.View;
 import android.widget.RemoteViews;
 import org.json.JSONObject;
 
-/** 오늘 링 위젯 — 과목별 조각 링 + 최근 14일 평균 대비 바깥 줄 + 공부 중이면 흐르는 시계 (그림: WidgetArt.ring) */
+/** 오늘 링 위젯 — 과목별 조각 링(12시간이면 한 바퀴) + 공부 중이면 흐르는 시계 (그림: WidgetArt.ring) */
 public class RingWidget extends WidgetKit.ArtWidget {
     @Override
     RemoteViews build(Context context, AppWidgetManager manager, int id, JSONObject d) {
@@ -16,11 +16,11 @@ public class RingWidget extends WidgetKit.ArtWidget {
         boolean fresh = WidgetKit.fresh(d);
         long[] by = WidgetArt.subjects(fresh ? d.optJSONObject("bySubject") : null);
         long total = fresh ? d.optLong("todaySec", 0) : 0;
-        long avg = d != null ? d.optLong("avg14", 0) : 0;
+        long goal = 12L * 3600L;
         int[] s = WidgetKit.sizePx(context, manager, id, 150, 150);
         float u = s[2] / 100f;
         int size = Math.max(80, Math.min(s[0], s[1]) - Math.round(30 * u));
-        v.setImageViewBitmap(R.id.ring_img, WidgetArt.ring(by, total, avg, size, u));
+        v.setImageViewBitmap(R.id.ring_img, WidgetArt.ring(by, total, goal, size, u));
         JSONObject run = d != null ? d.optJSONObject("running") : null;
         long now = System.currentTimeMillis();
         long startedAt = run != null ? run.optLong("startedAt", 0) : 0;

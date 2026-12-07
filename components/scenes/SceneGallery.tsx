@@ -28,12 +28,14 @@ export default function SceneGallery({ sessions, today }: { sessions: StudySessi
     };
   }, []);
   const running = study.running && !study.running.lecture ? study.running.subject : null;
+  // 공부 중인 시간도 그림에 (1분 단위로만 다시 그림)
+  const runSec = running ? Math.floor(study.elapsed / 60) * 60 : 0;
   const data = useMemo(() => {
     if (now === null) return null;
     const { recs } = toRecords(sessions);
     const days = dailySeries(recs, today - 60, today);
-    return sceneData(days, today, now, running, streaks(days, today).current);
-  }, [sessions, today, now, running]);
+    return sceneData(days, today, now, running, streaks(days, today).current, undefined, undefined, runSec);
+  }, [sessions, today, now, running, runSec]);
   if (!data) return null;
   const wide = SCENES.filter((s) => s.wide);
   const moon = SCENES.find((s) => !s.wide)!;

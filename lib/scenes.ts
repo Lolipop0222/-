@@ -33,8 +33,16 @@ const KST = 9 * 3600_000;
 export const kstHour = (now: number) => Math.floor(((now + KST) % 86_400_000) / 3_600_000);
 
 /** days는 오늘까지 15일 이상 (빈 날도 0으로) */
-export function sceneData(days: DayStat[], today: number, now: number, running: string | null, streak: number, recs?: Rec[], lec?: LecturePack | null): SceneData {
-  const last = days.filter((d) => d.day <= today).slice(-15);
+/**
+ * runSec = 지금 공부 중인 기록이 흐른 초 (끝나야 기록에 들어가므로 따로 더한다 — 2026-12-07, 그 전엔 공부 중이면 그림을 최대로 올렸다).
+ * 4시간을 넘으면 순위처럼 빼고 더하지 않는다.
+ */
+export function sceneData(days: DayStat[], today: number, now: number, running: string | null, streak: number, recs?: Rec[], lec?: LecturePack | null, runSec = 0): SceneData {
+  const run = running && (RANKED_SUBJECTS as readonly string[]).includes(running) && runSec > 0 && runSec <= 4 * 3600 ? (running as RankedSubject) : null;
+  const last = days
+    .filter((d) => d.day <= today)
+    .slice(-15)
+    .map((d) => (run && d.day === today ? { ...d, total: d.total + runSec, by: { ...d.by, [run]: d.by[run] + runSec } } : d));
   const toScene = (d: DayStat): SceneDay => ({
     day: d.day,
     label: d.day === today ? "오늘" : WEEKDAYS[weekdayOf(d.day)],

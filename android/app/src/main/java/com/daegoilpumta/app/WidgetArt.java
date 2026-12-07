@@ -95,7 +95,11 @@ public final class WidgetArt {
     }
 
     /** 오늘 링: 안쪽 = 과목별 조각, 바깥 가는 줄 = 최근 평균 대비, 가운데 = 오늘 합계 */
-    public static Bitmap ring(long[] by, long total, long avg, int size, float u) {
+    /**
+     * 오늘 링: 과목 조각이 12시간(goal) 기준으로 차오른다 — 12시간이면 한 바퀴 (2026-12-07 사용자: "12시간 이상을 해야지 끝까지",
+     * 그 전엔 조각이 오늘 합계에 대한 비율이라 조금만 해도 링이 꽉 찼고 바깥 줄이 평균 대비였다).
+     */
+    public static Bitmap ring(long[] by, long total, long goal, int size, float u) {
         Bitmap bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(bmp);
         float cx = size / 2f;
@@ -110,7 +114,7 @@ public final class WidgetArt {
             float start = -90;
             for (int k = 0; k < by.length; k++) {
                 if (by[k] <= 0) continue;
-                float sweep = 360f * by[k] / total;
+                float sweep = 360f * by[k] / Math.max(total, goal);
                 Paint p = paint(WidgetKit.COLORS[k]);
                 p.setStyle(Paint.Style.STROKE);
                 p.setStrokeWidth(stroke);
@@ -118,26 +122,20 @@ public final class WidgetArt {
                 start += sweep;
             }
         }
-        // 바깥: 평균 대비
-        float r2 = size / 2f - stroke * 0.35f;
-        RectF box2 = new RectF(cx - r2, cx - r2, cx + r2, cx + r2);
-        Paint thin = paint(WidgetKit.LINE);
-        thin.setStyle(Paint.Style.STROKE);
-        thin.setStrokeWidth(stroke * 0.22f);
-        thin.setStrokeCap(Paint.Cap.ROUND);
-        c.drawArc(box2, 0, 360, false, thin);
-        if (avg > 0 && total > 0) {
-            Paint acc = paint(total >= avg ? WidgetKit.LIVE : WidgetKit.ACCENT);
+        // 바깥: 12시간을 채웠으면 초록 고리
+        if (total >= goal) {
+            float r2 = size / 2f - stroke * 0.35f;
+            RectF box2 = new RectF(cx - r2, cx - r2, cx + r2, cx + r2);
+            Paint acc = paint(WidgetKit.LIVE);
             acc.setStyle(Paint.Style.STROKE);
             acc.setStrokeWidth(stroke * 0.22f);
-            acc.setStrokeCap(Paint.Cap.ROUND);
-            c.drawArc(box2, -90, Math.min(360f, 360f * total / avg), false, acc);
+            c.drawArc(box2, 0, 360, false, acc);
         }
         Paint big = text(WidgetKit.TEXT, size * 0.15f, true, Paint.Align.CENTER);
         Paint small = text(WidgetKit.MUTED, size * 0.075f, false, Paint.Align.CENTER);
         String main = total >= 3600 ? (total / 3600) + ":" + String.format(java.util.Locale.US, "%02d", (total % 3600) / 60) : (total / 60) + "분";
         c.drawText(main, cx, cx + size * 0.05f, big);
-        c.drawText(avg > 0 ? "평균의 " + Math.round(100.0 * total / avg) + "%" : "오늘", cx, cx + size * 0.15f, small);
+        c.drawText("12시간의 " + Math.min(100, Math.round(100.0 * total / goal)) + "%", cx, cx + size * 0.15f, small);
         return bmp;
     }
 

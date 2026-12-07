@@ -132,7 +132,7 @@ function Sync() {
         }
         if (keys.length) {
           const runSubj = running && !running.lecture && running.subject !== "기타" ? running.subject : null;
-          const sd = sceneData(days, dayNo, now, runSubj, streaks(days, dayNo).current, recs, lec);
+          const sd = sceneData(days, dayNo, now, runSubj, streaks(days, dayNo).current, recs, lec, runSubj ? study.elapsed : 0);
           const lecSig = lec ? [lec.courses.map((x) => `${x.id}${x.total}${x.base_count}${x.archived}${x.target_date}${x.title}`).join(), lec.logs.map((x) => `${x.day}${x.count}`).join(), lec.sessions.length] : 0;
           // 공부 중이면 5분 단위로만 다시 굽는다 (움직임 여러 장은 무거워서)
           const sig = JSON.stringify([keys, version, px, sd.hour, sd.running, Math.round(s.todaySec / (runSubj ? 300 : 60)), sd.days.map((x) => Math.round(x.total / 60)), lecSig]);

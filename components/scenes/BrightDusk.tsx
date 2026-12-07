@@ -5,19 +5,19 @@
 
 import { useId, useMemo, type ComponentType } from "react";
 import { clockHm, type SceneData } from "@/lib/scenes";
-import { PAD, BrightSky, Header, SH, SW, TAU, f, flow, hash, subjColor, svgAttrs, todayRatio, topIdx, unitColors, wave } from "@/components/scenes/kit";
+import { PAD, BrightSky, Header, SH, SW, TAU, f, flow, fullness, hash, subjColor, svgAttrs, todayRatio, topIdx, unitColors, wave } from "@/components/scenes/kit";
 
 type P = { d: SceneData; t?: number };
 
 // ───────────────────────── 노을 2. 노을 관람차 ─────────────────────────
-/** 한 칸에 오늘 공부할 때마다 칸이 차오르는 시간 (12칸 = 6시간) */
-const FERRIS_CAB_SEC = 30 * 60;
+/** 한 칸이 차는 시간 (12칸 = 12시간 — 2026-12-07 사용자: "12시간 이상을 해야지 끝까지", 그 전엔 30분 = 6시간) */
+const FERRIS_CAB_SEC = 60 * 60;
 const FERRIS_CABS = 12;
 
 /**
  * 관람차 12칸 = 오늘 하루 (2026-12-07 사용자 요청 — 예전엔 14칸 = 최근 14일).
- * 30분마다 맨 위 칸부터 시계 방향으로 한 칸씩 불이 켜진다(색 = 오늘 공부한 과목 비율), 다음 칸은 채운 만큼 차오른다.
- * 12칸을 다 채우면(6시간) 테두리 전구가 모두 켜진다.
+ * 1시간마다 맨 위 칸부터 시계 방향으로 한 칸씩 불이 켜진다(색 = 오늘 공부한 과목 비율), 다음 칸은 채운 만큼 차오른다.
+ * 12칸을 다 채우면(12시간) 테두리 전구가 모두 켜진다.
  */
 function Ferris({ d, t }: P) {
   const id = useId().replace(/:/g, "");
@@ -53,7 +53,7 @@ function Ferris({ d, t }: P) {
         return <circle key={i} cx={f(cx + R * Math.cos(a))} cy={f(cy + R * Math.sin(a))} r={done ? 2 : 1.6} fill="var(--nt-glow)" opacity={on ? 1 : 0.3} />;
       })}
       <circle cx={cx} cy={cy} r={6} fill="var(--dy-dusk-ink)" />
-      {/* 칸: 맨 위부터 시계 방향으로 30분마다 하나씩 */}
+      {/* 칸: 맨 위부터 시계 방향으로 1시간마다 하나씩 */}
       {Array.from({ length: FERRIS_CABS }, (_, i) => {
         const a = -Math.PI / 2 + (i / FERRIS_CABS) * TAU;
         const x = cx + R * Math.cos(a);
@@ -83,7 +83,7 @@ function Ferris({ d, t }: P) {
         x={20}
         y={28}
         title={`오늘 ${clockHm(d.todaySec)} · ${full}칸`}
-        sub={done ? "12칸을 다 채웠어요! (6시간)" : "관람차 12칸 = 오늘 · 한 칸 30분"}
+        sub={done ? "12칸을 다 채웠어요! (12시간)" : "관람차 12칸 = 오늘 · 한 칸 1시간"}
         running={d.running}
       />
     </svg>
@@ -182,12 +182,11 @@ function Bike({ d, t }: P) {
 }
 
 // ───────────────────────── 노을 4. 한옥 마을 노을 ─────────────────────────
-/** 처마 밑 청사초롱 7개 = 최근 7일(공부한 만큼 밝게). 감나무 감 = 오늘 20분마다 하나. 굴뚝 연기가 오른다 */
+/** 처마 밑 청사초롱 7개 = 최근 7일(공부한 만큼 밝게). 감나무 감 = 오늘 30분마다 하나(12시간이면 24개). 굴뚝 연기가 오른다 */
 function Hanok({ d, t }: P) {
   const id = useId().replace(/:/g, "");
   const days = d.days.slice(-7);
-  const max = Math.max(3600, ...days.map((x) => x.total));
-  const n = Math.min(24, Math.round(d.todaySec / 1200));
+  const n = Math.min(24, Math.floor(d.todaySec / 1800));
   const colors = useMemo(() => unitColors(d.todayBy, n, subjColor), [d.todayBy, n]);
   const persim = useMemo(() => Array.from({ length: n }, (_, i) => ({ x: 58 + (hash(i * 3.3) - 0.5) * 70, y: 70 + hash(i * 5.7) * 50 })), [n]);
   return (
@@ -247,7 +246,7 @@ function Hanok({ d, t }: P) {
       {days.map((day, i) => {
         const x = 128 + i * 40;
         const y = 98 + Math.sin(((x - 110) / 290) * Math.PI) * 8;
-        const v = day.total / max;
+        const v = fullness(day.total);
         const sw = wave(t, 1, i * 0.12) * 5;
         const k = topIdx(day.by);
         return (
@@ -264,13 +263,13 @@ function Hanok({ d, t }: P) {
           </g>
         );
       })}
-      <Header x={20} y={28} title={`감 ${n}개 열렸어요`} sub="감 = 오늘 20분마다 · 초롱 = 최근 7일" running={d.running} />
+      <Header x={20} y={28} title={`감 ${n}개 열렸어요`} sub="감 = 오늘 30분마다 · 초롱 = 최근 7일" running={d.running} />
     </svg>
   );
 }
 
 export const DUSK_SCENES: { key: string; title: string; note: string; wide: boolean; path: string; mood: "dusk"; C: ComponentType<P> }[] = [
-  { key: "ferris", title: "노을 관람차", note: "관람차 12칸 = 오늘, 30분마다 맨 위부터 한 칸씩 불이 켜져요 (12칸 = 6시간)", wide: true, path: "/stats", mood: "dusk", C: Ferris },
+  { key: "ferris", title: "노을 관람차", note: "관람차 12칸 = 오늘, 1시간마다 맨 위부터 한 칸씩 불이 켜져요 (12칸 = 12시간)", wide: true, path: "/stats", mood: "dusk", C: Ferris },
   { key: "bike", title: "노을 자전거길", note: "강변을 달리는 자전거 — 뒤에 날리는 리본 = 오늘 공부한 과목", wide: true, path: "/timer", mood: "dusk", C: Bike },
-  { key: "hanok", title: "한옥 마을 노을", note: "감 = 오늘 20분마다 하나, 처마 밑 초롱 7개 = 최근 7일", wide: true, path: "/stats", mood: "dusk", C: Hanok },
+  { key: "hanok", title: "한옥 마을 노을", note: "감 = 오늘 30분마다 하나(12시간이면 24개), 처마 밑 초롱 7개 = 최근 7일", wide: true, path: "/stats", mood: "dusk", C: Hanok },
 ];

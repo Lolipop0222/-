@@ -10,7 +10,7 @@ import { BrightSky, SQ, f, subjColor, svgAttrs, todayRatio, topIdx, wave } from 
 type P = { d: SceneData; t?: number };
 
 // ───────────────────────── 새벽. 창가 새싹 (2×2) ─────────────────────────
-/** 연속 공부한 날만큼 잎이 난다(14장까지). 오늘 평균만큼 공부하면 꽃이 핀다. 아침 햇살이 창으로 들어온다 */
+/** 연속 공부한 날만큼 잎이 난다(14장까지). 오늘 12시간을 채우면 꽃이 활짝 핀다. 아침 햇살이 창으로 들어온다 */
 function Sprout({ d, t }: P) {
   const id = useId().replace(/:/g, "");
   const leaves = Math.min(14, d.streak);
@@ -73,5 +73,5 @@ function Sprout({ d, t }: P) {
 }
 
 export const DAWN_SCENES = [
-  { key: "sprout", title: "창가 새싹", note: "연속 공부한 날만큼 잎이 나고, 오늘 평균을 채우면 꽃이 펴요", wide: false, path: "/stats", mood: "dawn" as const, C: Sprout },
+  { key: "sprout", title: "창가 새싹", note: "연속 공부한 날만큼 잎이 나고, 오늘 12시간을 채우면 꽃이 활짝 펴요", wide: false, path: "/stats", mood: "dawn" as const, C: Sprout },
 ];

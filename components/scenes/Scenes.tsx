@@ -12,7 +12,7 @@
 import { useId, useMemo } from "react";
 import { clockHm, type SceneData } from "@/lib/scenes";
 import { RANKED_SUBJECTS, SUBJECT_COLOR } from "@/lib/subjects";
-import { PAD, Header, SANS, Sky, TAU, f, flow, hash, outline, shortH, topIdx, wave } from "@/components/scenes/kit";
+import { FULL_SEC, PAD, Header, SANS, Sky, TAU, f, flow, fullness, hash, outline, shortH, todayLevel, topIdx, wave } from "@/components/scenes/kit";
 
 const subjColor = (k: number) => SUBJECT_COLOR[RANKED_SUBJECTS[k]];
 /** 모든 장면의 속성: d = 기록, t = 움직임 순간(0~1, 없으면 멈춤 — kit.tsx) */
@@ -35,8 +35,8 @@ function cityPlan(d: SceneData) {
   const rowsMax = Math.floor((CGROUND - 64) / cell);
   const unit = CITY_UNIT_MIN;
   const blds = days.map((day, i) => {
-    // 너무 많으면(창문 칸이 모자라면) 꼭대기까지만 — 3칸 × 13층 ≈ 13시간
-    const lit = Math.min(cols * (rowsMax + 2), Math.round(day.total / 60 / unit));
+    // 12시간(창문 36개)이면 꼭대기 (2026-12-07 사용자: "12시간 이상을 해야지 끝까지")
+    const lit = Math.min(cols * (rowsMax + 2), Math.round(FULL_SEC / 60 / unit), Math.round(day.total / 60 / unit));
     const rows = Math.max(2, Math.ceil(lit / cols) + (hash(day.day) > 0.6 ? 1 : 0));
     const h = rows * cell + 5;
     const x = 20 + slot * i + (slot - bw) / 2;
@@ -149,12 +149,13 @@ export function StudyDesk({ d, t }: SceneProps) {
   const W = 400;
   const H = 190;
   const desk = 142;
-  const lv = d.running ? 1 : Math.min(1, d.todaySec / Math.max(d.avg14, 7200));
+  const lv = todayLevel(d);
   const order = RANKED_SUBJECTS.map((s, k) => ({ s, k, v: d.weekBy[k] })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v);
   const books: ((typeof order)[number] & { h: number; w: number; x: number; y: number })[] = [];
   for (let i = 0, y = desk; i < order.length; i++) {
     const b = order[i];
-    const h = 5 + (34 * b.v) / Math.max(1, d.weekSec);
+    // 책 두께 = 그 과목 이번 주 시간 (12시간이면 가장 두껍게 — 2026-12-07, 예전엔 이번 주 합계에 대한 비율이라 조금만 해도 책 더미가 꽉 찼다)
+    const h = 4 + 9 * fullness(b.v);
     y -= h;
     books.push({ ...b, h, w: 64 + hash(b.k * 7.1) * 18, x: 222 + hash(b.k * 3.7 + i) * 8, y });
   }
@@ -315,7 +316,7 @@ export function FireflyJars({ d, t }: SceneProps) {
       <rect x={14} y={shelf} width={372} height={6} rx={1.5} fill="var(--nt-wood)" />
       {days.map((day, i) => {
         const cx = 18 + slot * (i + 0.5);
-        const n = Math.min(44, Math.round(day.total / 1200));
+        const n = Math.min(FULL_SEC / 1200, Math.round(day.total / 1200)); // 12시간 = 36마리면 병이 가득
         const today = i === days.length - 1;
         const top = shelf - 54;
         return (
@@ -366,7 +367,6 @@ export function NightTrain({ d, t }: SceneProps) {
   const H = 190;
   const rail = 136;
   const days = d.days.slice(-7).reverse(); // 오늘이 앞
-  const max = Math.max(1, ...days.map((x) => x.total));
   const litCars = days.filter((x) => x.total > 0).length;
   const far = useMemo(() => {
     let p = `M${-PAD} ${H}L${-PAD} 104`;
@@ -402,7 +402,7 @@ export function NightTrain({ d, t }: SceneProps) {
       {days.map((day, i) => {
         if (!day.total) return null;
         const x = 68 + i * 44;
-        return <rect key={`rf${i}`} x={f(x + 6 + wave(t, 2, i * 0.2) * 1.5)} y={f(rail + 20 + hash(i) * 14)} width={26} height={1.6} rx={0.8} fill="var(--nt-glow)" opacity={f(0.15 + 0.35 * (day.total / max))} />;
+        return <rect key={`rf${i}`} x={f(x + 6 + wave(t, 2, i * 0.2) * 1.5)} y={f(rail + 20 + hash(i) * 14)} width={26} height={1.6} rx={0.8} fill="var(--nt-glow)" opacity={f(0.15 + 0.35 * fullness(day.total))} />;
       })}
       {Array.from({ length: 4 }, (_, i) => (
         <path
@@ -465,7 +465,7 @@ export function NightTrain({ d, t }: SceneProps) {
       {/* 객차 */}
       {days.map((day, i) => {
         const x = 68 + i * 44;
-        const lit = day.total > 0 ? Math.max(1, Math.round((4 * day.total) / max)) : 0;
+        const lit = day.total > 0 ? Math.max(1, Math.round(4 * fullness(day.total))) : 0;
         const k = topIdx(day.by);
         return (
           <g key={day.day}>
@@ -511,15 +511,14 @@ function Wheel({ x, y, t }: { x: number; y: number; t?: number }) {
 }
 
 // ───────────────────────── 오늘의 달 (2×2) ─────────────────────────
-/** 오늘 공부한 만큼 달이 차오른다 — 최근 평균(없으면 2시간)을 채우면 보름달 */
+/** 오늘 공부한 만큼 달이 차오른다 — 12시간을 채우면 보름달 */
 export function TodayMoon({ d, t }: SceneProps) {
   const id = useId().replace(/:/g, "");
   const S = 200;
   const cx = 100;
   const cy = 84;
   const r = 44;
-  const target = d.avg14 > 0 ? d.avg14 : 7200;
-  const p = Math.min(1, d.todaySec / target);
+  const p = fullness(d.todaySec);
   const full = p >= 0.999;
   const rx = r * Math.abs(1 - 2 * p);
   const lit = full
@@ -571,7 +570,7 @@ export function TodayMoon({ d, t }: SceneProps) {
         오늘 {clockHm(d.todaySec)}
       </text>
       <text x={cx} y={178} textAnchor="middle" fontSize="8.5" fill={full ? "var(--nt-glow)" : "var(--nt-muted)"} {...outline} strokeWidth={2.4}>
-        {full ? "보름달이 떴어요" : `보름달까지 ${clockHm(target - d.todaySec)}`}
+        {full ? "보름달이 떴어요" : `보름달까지 ${clockHm(FULL_SEC - d.todaySec)}`}
       </text>
       {d.running && (
         <text x={cx} y={191} textAnchor="middle" fontSize="7.5" fontWeight={700} fill="var(--nt-glow)" {...outline} strokeWidth={2}>
@@ -587,6 +586,6 @@ export const SCENES = [
   { key: "desk", title: "공부방 창가", note: "오늘 공부할수록 스탠드가 밝아지고, 이번 주 과목별로 책이 쌓여요", wide: true, path: "/timer", C: StudyDesk },
   { key: "jars", title: "반딧불 병", note: "공부 20분마다 반딧불 한 마리 — 최근 7일을 유리병 7개에 모아요", wide: true, path: "/stats", C: FireflyJars },
   { key: "train", title: "공부 열차", note: "최근 7일이 객차 7량 — 많이 한 날일수록 창문에 불이 많이 켜져요 (아래 띠 = 그날 가장 많이 한 과목)", wide: true, path: "/stats", C: NightTrain },
-  { key: "moon", title: "오늘의 달", note: "오늘 공부한 만큼 달이 차올라요. 최근 평균을 채우면 보름달", wide: false, path: "/timer", C: TodayMoon },
+  { key: "moon", title: "오늘의 달", note: "오늘 공부한 만큼 달이 차올라요. 12시간을 채우면 보름달", wide: false, path: "/timer", C: TodayMoon },
 ] as const;
 export type SceneKey = (typeof SCENES)[number]["key"];

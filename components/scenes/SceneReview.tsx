@@ -61,13 +61,15 @@ export default function SceneReview() {
     };
   }, [today, study.version]);
   const running = study.running && !study.running.lecture ? study.running.subject : null;
+  // 공부 중인 시간도 그림에 (1분 단위로만 다시 그림)
+  const runSec = running ? Math.floor(study.elapsed / 60) * 60 : 0;
   const mine = useMemo(() => {
     if (now === null || today === null || !sessions) return null;
     // 통계 그림(12주 흐름·추세)까지 그리려고 16주를 읽는다
     const { recs } = toRecords(sessions);
     const days = dailySeries(recs, today - 111, today);
-    return sceneData(days, today, now, running, streaks(days, today).current, recs, lec);
-  }, [sessions, now, today, running, lec]);
+    return sceneData(days, today, now, running, streaks(days, today).current, recs, lec, runSec);
+  }, [sessions, now, today, running, lec, runSec]);
   const data = source === "예시" && now !== null ? sampleSceneData(now) : mine;
 
   let no = 0;

@@ -1,6 +1,6 @@
 /**
  * 풍경 더 보기 — 밤 8장(등대·풍등·모닥불·오로라·눈 마을·촛불·모래시계·스노우볼) + 새벽 열기구 + 수족관 (2026-12-06).
- * 처음엔 검토용 후보였고 사용자가 고른 것만 남겼다(전광판·고래·해파리는 뺌, 수족관은 20분마다 물고기).
+ * 처음엔 검토용 후보였고 사용자가 고른 것만 남겼다(전광판·고래·해파리는 뺌, 수족관은 2시간마다 물고기).
  * 정식 5장(Scenes.tsx)과 같은 규칙: 가로 400×190(위젯 4×2)·정사각 200×200(2×2), 색은 .night-scene의 --nt-*·--dy-*·--s-*만,
  * 움직임은 t(0~1, kit.tsx — 한 바퀴에 정수 번)로. 목록은 registry.ts, 화면은 /stats/scenes(SceneReview)와 위젯 설정.
  */
@@ -8,15 +8,13 @@
 import { useId, useMemo, type ComponentType } from "react";
 import { clockHm, type SceneData } from "@/lib/scenes";
 import { RANKED_SUBJECTS, SUBJECT_COLOR } from "@/lib/subjects";
-import { PAD, BrightSky, Header, SANS, Sky, TAU, f, flow, hash, outline, phaseOf, shortH, topIdx, unitColors, wave } from "@/components/scenes/kit";
+import { FULL_SEC, PAD, BrightSky, Header, SANS, Sky, TAU, f, flow, fullness, hash, outline, phaseOf, shortH, todayLevel, topIdx, unitColors, wave } from "@/components/scenes/kit";
 
 type P = { d: SceneData; t?: number };
 const W = 400;
 const H = 190;
 const S = 200;
 const col = (k: number) => SUBJECT_COLOR[RANKED_SUBJECTS[k]];
-/** 오늘 정도 (0~1): 공부 중이면 1, 아니면 오늘 ÷ max(최근 평균, 2시간) */
-const todayLevel = (d: SceneData) => (d.running ? 1 : Math.min(1, d.todaySec / Math.max(d.avg14, 7200)));
 const svgProps = (label: string, w = W, h = H) => ({
   xmlns: "http://www.w3.org/2000/svg",
   viewBox: w === W && h === H ? `${-PAD} 0 ${W + 2 * PAD} ${h}` : `0 0 ${w} ${h}`,
@@ -33,7 +31,6 @@ function Lighthouse({ d, t }: P) {
   const sea = 128;
   const lv = todayLevel(d);
   const days = d.days.slice(-7);
-  const max = Math.max(1, ...days.map((x) => x.total));
   const lx = 336;
   const ly = 62;
   // 빛줄기: 위에서 내려다본 회전을 옆에서 본 모양 — 왼쪽(바다)으로 향할 때 길고 밝다
@@ -79,7 +76,7 @@ function Lighthouse({ d, t }: P) {
       {days.map((day, i) => {
         const x = 26 + i * 40;
         const y = sea + 10 + (i % 2) * 14 + f(wave(t, 1, i * 0.17) * 1.4);
-        const p = day.total / max;
+        const p = fullness(day.total);
         const tilt = wave(t, 1, i * 0.17 + 0.25) * 4;
         const today = i === days.length - 1;
         return (
@@ -119,7 +116,6 @@ function SkyLanterns({ d, t }: P) {
   const id = useId().replace(/:/g, "");
   const ground = 160;
   const days = d.days;
-  const max = Math.max(1, ...days.map((x) => x.total));
   const flown = days.filter((x) => x.total > 0).length;
   return (
     <svg {...svgProps("풍등 축제")}>
@@ -145,7 +141,7 @@ function SkyLanterns({ d, t }: P) {
         </g>
       ))}
       {days.map((day, i) => {
-        const p = day.total / max;
+        const p = fullness(day.total);
         const today = i === days.length - 1;
         const baseX = 30 + i * 25 + hash(i * 3.1) * 8;
         const sway = wave(t, 1, hash(i * 7.7)) * 2.4;
@@ -256,7 +252,6 @@ function Campfire({ d, t }: P) {
 function Balloons({ d, t }: P) {
   const id = useId().replace(/:/g, "");
   const ground = 168;
-  const max = Math.max(1, ...d.weekBy);
   return (
     <svg {...svgProps("새벽 열기구")}>
       <defs>
@@ -271,7 +266,7 @@ function Balloons({ d, t }: P) {
       <path d={`M${-PAD} ${ground}L0 ${ground}Q100 ${ground - 8} 200 ${ground - 2}T400 ${ground - 4}H${W + PAD}V${H}H${-PAD}Z`} fill="var(--nt-near)" />
       {RANKED_SUBJECTS.map((s, k) => {
         const v = d.weekBy[k];
-        const p = v / max;
+        const p = fullness(v);
         const x = 92 + k * 52 + wave(t, 1, k * 0.21) * 2;
         const y = v > 0 ? ground - 34 - p * 96 + wave(t, 1, k * 0.13 + 0.3) * 2.2 : ground - 18;
         const r = v > 0 ? 13 : 9;
@@ -306,7 +301,6 @@ function Aurora({ d, t }: P) {
   const ground = 150;
   const lv = todayLevel(d);
   const order = RANKED_SUBJECTS.map((s, k) => ({ s, k, v: d.weekBy[k] })).filter((x) => x.v > 0);
-  const max = Math.max(1, ...order.map((x) => x.v));
   // 커튼 결: 가는 세로줄마다 밝기가 다르다 (고정)
   const rays = useMemo(() => Array.from({ length: 100 }, (_, i) => ({ x: i * 4, o: 0.35 + hash(i * 3.9) * 0.65, w: 2 + hash(i * 1.7) * 3 })), []);
   const baseOf = (i: number) => 58 + (order.length > 1 ? (i / (order.length - 1)) * 40 : 20);
@@ -346,7 +340,7 @@ function Aurora({ d, t }: P) {
           {order.length === 0 ? (
             <path d={ribbon(0, 40)} fill={`url(#${id}r-none)`} />
           ) : (
-            order.map((o, i) => <path key={o.s} d={ribbon(i, 26 + 54 * (o.v / max))} fill={`url(#${id}r${o.k})`} opacity={f(0.8 + 0.2 * wave(t, 1, i * 0.3))} />)
+            order.map((o, i) => <path key={o.s} d={ribbon(i, 26 + 54 * fullness(o.v))} fill={`url(#${id}r${o.k})`} opacity={f(0.8 + 0.2 * wave(t, 1, i * 0.3))} />)
           )}
         </g>
       </g>
@@ -376,7 +370,6 @@ function SnowVillage({ d, t }: P) {
   const id = useId().replace(/:/g, "");
   const ground = 150;
   const days = d.days.slice(-7);
-  const max = Math.max(1, ...days.map((x) => x.total));
   const flakes = useMemo(() => Array.from({ length: 46 }, (_, i) => ({ x: hash(i * 2.7) * W, y: hash(i * 5.1) * 95, r: 0.6 + hash(i * 8.3) * 1.3, k: 1 + (i % 2) })), []);
   const fall = flow(t, 1) * 95;
   return (
@@ -389,7 +382,7 @@ function SnowVillage({ d, t }: P) {
         const w = 34 + (i % 2) * 6;
         const hh = 24 + hash(day.day) * 10;
         const y = ground - hh - 2;
-        const lit = day.total > 0 ? Math.max(1, Math.round((4 * day.total) / max)) : 0;
+        const lit = day.total > 0 ? Math.max(1, Math.round(4 * fullness(day.total))) : 0;
         const today = i === days.length - 1;
         return (
           <g key={day.day}>
@@ -442,7 +435,6 @@ function Candles({ d, t }: P) {
   // 벽에 건 선반 (2026-12-07: 예전엔 탁자 앞판이 그림 아래 끝까지 이어져 위젯에서 잘린 것처럼 보였다)
   const shelf = 140;
   const days = d.days.slice(-7);
-  const max = Math.max(4 * 3600, ...days.map((x) => x.total));
   const lit = days.filter((x) => x.total > 0).length;
   return (
     <svg {...svgProps("촛불")}>
@@ -476,7 +468,7 @@ function Candles({ d, t }: P) {
       ))}
       {days.map((day, i) => {
         const x = 52 + i * 46;
-        const melt = Math.min(1, day.total / max);
+        const melt = fullness(day.total);
         const full = 74;
         const h = full - 52 * melt;
         const top = shelf - h;
@@ -516,12 +508,12 @@ function Candles({ d, t }: P) {
   );
 }
 
-// ───────────────────────── 수족관 (공부 20분마다 물고기 한 마리) ─────────────────────────
-/** 최근 7일 공부 20분마다 물고기가 한 마리씩 태어난다 (색 = 과목). 오늘 태어난 물고기는 반짝인다. 햇살이 비치는 낮 수족관 */
+// ───────────────────────── 수족관 (공부 2시간마다 물고기 한 마리, 42마리 = 7일×12시간) ─────────────────────────
+/** 최근 7일 공부 2시간마다 물고기가 한 마리씩 태어난다 (색 = 과목). 오늘 태어난 물고기는 반짝인다. 햇살이 비치는 낮 수족관 */
 function FishTank({ d, t }: P) {
   const id = useId().replace(/:/g, "");
-  const n = Math.min(48, Math.round(d.weekSec / 1200));
-  const todayN = Math.min(n, Math.round(d.todaySec / 1200));
+  const n = Math.min(42, Math.floor(d.weekSec / 7200));
+  const todayN = Math.min(n, Math.floor(d.todaySec / 7200));
   const colors = useMemo(() => unitColors(d.weekBy, n, col), [d.weekBy, n]);
   const fish = useMemo(
     () =>
@@ -566,7 +558,7 @@ function FishTank({ d, t }: P) {
       })}
       {n === 0 && (
         <text x={W / 2} y={110} textAnchor="middle" fontSize="9" fill="var(--dy-cloud)">
-          공부 20분마다 물고기가 한 마리씩 태어나요
+          공부 2시간마다 물고기가 한 마리씩 태어나요
         </text>
       )}
       {/* 물고기 — 이리저리 헤엄치다 방향을 바꾼다 */}
@@ -587,17 +579,16 @@ function FishTank({ d, t }: P) {
           </g>
         );
       })}
-      <Header x={20} y={28} title={`물고기 ${n}마리`} sub={`최근 7일 · 20분마다 한 마리${todayN > 0 ? ` (오늘 ${todayN}마리 반짝)` : ""}`} running={d.running} tone="day" />
+      <Header x={20} y={28} title={`물고기 ${n}마리`} sub={`최근 7일 · 2시간마다 한 마리${todayN > 0 ? ` (오늘 ${todayN}마리 반짝)` : ""}`} running={d.running} tone="day" />
     </svg>
   );
 }
 
 // ───────────────────────── 11. 모래시계 (2×2) ─────────────────────────
-/** 오늘 목표(최근 평균, 없으면 2시간)를 모래시계에 — 공부한 만큼 아래로 쌓인다. 공부 중이면 모래가 흐른다 */
+/** 오늘 12시간을 모래시계에 — 공부한 만큼 아래로 쌓인다(12시간이면 다 내려감). 공부 중이면 모래가 흐른다 */
 function Hourglass({ d, t }: P) {
   const id = useId().replace(/:/g, "");
-  const target = d.avg14 > 0 ? d.avg14 : 7200;
-  const p = Math.min(1, d.todaySec / target);
+  const p = fullness(d.todaySec);
   const cx = 100;
   const top = 26;
   const mid = 84;
@@ -653,7 +644,7 @@ function Hourglass({ d, t }: P) {
         오늘 {clockHm(d.todaySec)}
       </text>
       <text x={cx} y={183} textAnchor="middle" fontSize="8.5" fill={p >= 1 ? "var(--nt-glow)" : "var(--nt-muted)"} {...outline} strokeWidth={2.4}>
-        {p >= 1 ? "모래가 다 내려왔어요" : `목표 ${clockHm(target)}까지 ${clockHm(target - d.todaySec)}`}
+        {p >= 1 ? "모래가 다 내려왔어요" : `12시간까지 ${clockHm(FULL_SEC - d.todaySec)}`}
       </text>
     </svg>
   );
@@ -698,7 +689,7 @@ function SnowGlobe({ d, t }: P) {
         <path d={`M${cx - 23} ${cy + 7}L${cx} ${cy - 12}L${cx + 23} ${cy + 7}Z`} fill="var(--nt-wood)" />
         <path d={`M${cx - 24} ${cy + 7.5}L${cx} ${cy - 13}L${cx + 24} ${cy + 7.5}`} stroke="var(--nt-snow)" strokeWidth={3} fill="none" strokeLinejoin="round" />
         <rect x={cx - 12} y={cy + 12} width={9} height={8} fill="var(--nt-glow)" opacity={f(0.2 + 0.8 * lv)} />
-        <rect x={cx + 3} y={cy + 12} width={9} height={8} fill="var(--nt-glow)" opacity={f(0.2 + 0.8 * Math.min(1, lv * 1.6))} />
+        <rect x={cx + 3} y={cy + 12} width={9} height={8} fill="var(--nt-glow)" opacity={f(0.2 + 0.8 * lv)} />
         <circle cx={cx} cy={cy + 16} r={f(14 + 14 * lv)} fill="var(--nt-glow)" opacity={f(0.06 + 0.14 * lv)} />
         {/* 눈 소용돌이 */}
         {flakes.map((fl, i) => {
@@ -733,7 +724,7 @@ export const MORE_SCENES: MoreSceneDef[] = [
   { key: "aurora", title: "오로라", note: "최근 7일 과목이 오로라 띠가 돼요 (굵을수록 많이). 오두막 창은 오늘만큼 밝아요", wide: true, path: "/stats", mood: "night", C: Aurora },
   { key: "snow", title: "눈 오는 마을", note: "최근 7일이 집 7채 — 공부한 만큼 창에 불이 켜지고 굴뚝에 연기가 나요", wide: true, path: "/stats", mood: "night", C: SnowVillage },
   { key: "candles", title: "촛불", note: "최근 7일이 초 7개 — 공부한 만큼 초가 녹아 짧아져요. 쉰 날은 불이 꺼진 새 초", wide: true, path: "/stats", mood: "night", C: Candles },
-  { key: "fish", title: "수족관", note: "최근 7일 공부 20분마다 물고기가 한 마리씩 태어나요 (색 = 과목). 오늘 태어난 물고기는 반짝", wide: true, path: "/stats", mood: "day", C: FishTank },
-  { key: "hourglass", title: "모래시계", note: "오늘 목표(최근 평균)를 모래시계에 — 공부한 만큼 모래가 아래로, 공부 중이면 흘러요", wide: false, path: "/timer", mood: "night", C: Hourglass },
+  { key: "fish", title: "수족관", note: "최근 7일 공부 2시간마다 물고기가 한 마리씩 태어나요 (색 = 과목). 오늘 태어난 물고기는 반짝", wide: true, path: "/stats", mood: "day", C: FishTank },
+  { key: "hourglass", title: "모래시계", note: "오늘 12시간을 모래시계에 — 공부한 만큼 모래가 아래로, 공부 중이면 흘러요", wide: false, path: "/timer", mood: "night", C: Hourglass },
   { key: "globe", title: "스노우볼", note: "유리구슬 속 작은 집 — 오늘 공부할수록 창이 밝아지고, 받침에 연속 일수", wide: false, path: "/timer", mood: "night", C: SnowGlobe },
 ];
