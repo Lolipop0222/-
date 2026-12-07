@@ -447,9 +447,10 @@ function Candles({ d, t }: P) {
   return (
     <svg {...svgProps("촛불")}>
       <defs>
-        <radialGradient id={`${id}wall`} cx="0.5" cy="0.6" r="0.75">
+        {/* 벽: 가장자리를 검게 죽이지 않는다 (2026-12-07 사용자: "양옆 까만 부분 없애") — 가운데만 촛불빛으로 살짝 밝게 */}
+        <radialGradient id={`${id}wall`} cx="0.5" cy="0.62" r="0.62">
           <stop offset="0" stopColor="var(--nt-wall-2)" />
-          <stop offset="1" stopColor="var(--nt-ink)" />
+          <stop offset="1" stopColor="var(--nt-wall)" />
         </radialGradient>
         <radialGradient id={`${id}halo`}>
           <stop offset="0" stopColor="var(--nt-glow)" stopOpacity={0.45} />
