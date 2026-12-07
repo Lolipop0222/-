@@ -43,8 +43,19 @@ function varResolver(): { resolve: (markup: string) => string; done: () => void 
  * 위아래를 잘라(slice) 날짜 글자·머리글이 위젯 밖으로 나갔다). 남는 띠는 그림 가장자리 한 줄을 늘려 채운다 —
  * 하늘·땅·물·바탕이 그대로 이어져 보인다.
  */
+/**
+ * 위젯 비율이 알려 준 크기와 달라도 그림이 잘리지 않게 넣을 안전한 자리.
+ * 안드로이드 위젯 그림은 centerCrop이라, 런처가 알려 준 크기(_px)보다 실제 위젯이 더 넓으면 위아래가,
+ * 더 좁으면 양옆이 잘린다 — 갤럭시 탭에서 실제로 알려 준 것보다 넓어 아래 날짜가 잘렸다(2026-12-07).
+ * 그래서 비율 [min, max] 어디서 잘려도 남는 가운데 칸 안에 그림을 넣고, 바깥은 가장자리 색으로 채운다.
+ */
+const SAFE_ASPECT = { wide: [1.6, 2.7], square: [0.8, 1.25] } as const;
+
 async function toPng(svg: string, w: number, h: number, webp = false, vw = w, vh = h): Promise<string> {
-  const k = Math.min(w / vw, h / vh);
+  const [amin, amax] = vw > vh * 1.3 ? SAFE_ASPECT.wide : SAFE_ASPECT.square;
+  const sw = Math.min(w, h * Math.min(amin, w / h)); // 가장 좁은 위젯에서도 보이는 너비
+  const sh = Math.min(h, w / Math.max(amax, w / h)); // 가장 넓은 위젯에서도 보이는 높이
+  const k = Math.min(sw / vw, sh / vh);
   const iw = Math.max(1, Math.round(vw * k));
   const ih = Math.max(1, Math.round(vh * k));
   const dx = Math.floor((w - iw) / 2);
