@@ -8,7 +8,7 @@
 import { useId, useMemo, type ComponentType } from "react";
 import { clockHm, type SceneData } from "@/lib/scenes";
 import { RANKED_SUBJECTS, SUBJECT_COLOR } from "@/lib/subjects";
-import { BrightSky, Header, SANS, Sky, TAU, f, flow, hash, outline, phaseOf, shortH, topIdx, unitColors, wave } from "@/components/scenes/kit";
+import { PAD, BrightSky, Header, SANS, Sky, TAU, f, flow, hash, outline, phaseOf, shortH, topIdx, unitColors, wave } from "@/components/scenes/kit";
 
 type P = { d: SceneData; t?: number };
 const W = 400;
@@ -19,7 +19,7 @@ const col = (k: number) => SUBJECT_COLOR[RANKED_SUBJECTS[k]];
 const todayLevel = (d: SceneData) => (d.running ? 1 : Math.min(1, d.todaySec / Math.max(d.avg14, 7200)));
 const svgProps = (label: string, w = W, h = H) => ({
   xmlns: "http://www.w3.org/2000/svg",
-  viewBox: `0 0 ${w} ${h}`,
+  viewBox: w === W && h === H ? `${-PAD} 0 ${W + 2 * PAD} ${h}` : `0 0 ${w} ${h}`,
   className: "block h-auto w-full",
   fontFamily: SANS,
   role: "img",
@@ -58,13 +58,13 @@ function Lighthouse({ d, t }: P) {
         </radialGradient>
       </defs>
       <Sky id={id} hour={d.hour} w={W} h={H} starsTo={100} t={t} />
-      <path d={`M0 ${sea}L0 ${sea - 8}Q40 ${sea - 20} 80 ${sea - 10}T150 ${sea - 6}L170 ${sea}Z`} fill="var(--nt-far)" />
-      <rect x={0} y={sea} width={W} height={H - sea} fill={`url(#${id}sea)`} />
+      <path d={`M${-PAD} ${sea}L${-PAD} ${sea - 8}L0 ${sea - 8}Q40 ${sea - 20} 80 ${sea - 10}T150 ${sea - 6}L170 ${sea}Z`} fill="var(--nt-far)" />
+      <rect x={-PAD} y={sea} width={W + 2 * PAD} height={H - sea} fill={`url(#${id}sea)`} />
       {/* 물결 */}
       {Array.from({ length: 7 }, (_, i) => (
         <path
           key={i}
-          d={`M-80 ${sea + 6 + i * 8}H${W}`}
+          d={`M-80 ${sea + 6 + i * 8}H${W + PAD}`}
           stroke="var(--nt-glass)"
           strokeOpacity={0.12 + i * 0.015}
           strokeWidth={0.8}
@@ -134,8 +134,8 @@ function SkyLanterns({ d, t }: P) {
         </linearGradient>
       </defs>
       <Sky id={id} hour={d.hour} w={W} h={H} moon={{ x: 372, y: 26, r: 9 }} starsTo={110} t={t} />
-      <path d={`M0 ${ground}Q90 ${ground - 22} 190 ${ground - 8}T400 ${ground - 14}V${H}H0Z`} fill="var(--nt-far)" />
-      <path d={`M0 ${ground + 8}Q120 ${ground - 4} 240 ${ground + 6}T400 ${ground + 2}V${H}H0Z`} fill="var(--nt-near)" />
+      <path d={`M${-PAD} ${ground}L0 ${ground}Q90 ${ground - 22} 190 ${ground - 8}T400 ${ground - 14}H${W + PAD}V${H}H${-PAD}Z`} fill="var(--nt-far)" />
+      <path d={`M${-PAD} ${ground + 8}L0 ${ground + 8}Q120 ${ground - 4} 240 ${ground + 6}T400 ${ground + 2}H${W + PAD}V${H}H${-PAD}Z`} fill="var(--nt-near)" />
       {/* 풍등 날리는 사람 둘 */}
       {[318, 330].map((x, i) => (
         <g key={i} fill="var(--nt-ink)">
@@ -205,8 +205,8 @@ function Campfire({ d, t }: P) {
         const h = 34 + hash(i * 5.3) * 46;
         return <path key={i} d={`M${f(x)} ${ground}L${f(x + 9)} ${f(ground - h)}L${f(x + 18)} ${ground}Z`} fill={i % 2 ? "var(--nt-far)" : "var(--nt-near)"} />;
       })}
-      <rect x={0} y={ground} width={W} height={H - ground} fill="var(--nt-near)" />
-      <rect x={0} y={0} width={W} height={H} fill={`url(#${id}warm)`} opacity={f(0.85 + 0.15 * wave(t, 3))} />
+      <rect x={-PAD} y={ground} width={W + 2 * PAD} height={H - ground} fill="var(--nt-near)" />
+      <rect x={-PAD} y={0} width={W + 2 * PAD} height={H} fill={`url(#${id}warm)`} opacity={f(0.85 + 0.15 * wave(t, 3))} />
       {/* 텐트 */}
       <path d={`M88 ${ground}L128 ${ground - 46}L168 ${ground}Z`} fill="var(--nt-curtain)" />
       <path d={`M120 ${ground}L128 ${ground - 30}L136 ${ground}Z`} fill="var(--nt-glow)" opacity={f(0.25 + 0.45 * lv)} />
@@ -242,7 +242,7 @@ function Campfire({ d, t }: P) {
           공부를 시작하면 불이 붙어요
         </text>
       )}
-      <rect x={0} y={ground} width={W} height={1} fill="var(--nt-building-edge)" />
+      <rect x={-PAD} y={ground} width={W + 2 * PAD} height={1} fill="var(--nt-building-edge)" />
       <text x={300} y={H - 12} textAnchor="middle" fontSize="8" fill="var(--nt-muted)" {...outline} strokeWidth={2}>
         {logs > 0 ? `장작 ${d.streak}일 연속` : "하루 30분 공부하면 장작이 쌓여요"}
       </text>
@@ -266,9 +266,9 @@ function Balloons({ d, t }: P) {
         </linearGradient>
       </defs>
       <BrightSky id={id} light="dawn" w={W} h={H} sun={{ x: 40, y: ground - 30, r: 13 }} clouds={2} t={t} />
-      <path d={`M0 ${ground - 18}L60 ${ground - 44}L110 ${ground - 22}L170 ${ground - 52}L240 ${ground - 20}L300 ${ground - 40}L360 ${ground - 18}L400 ${ground - 30}V${H}H0Z`} fill="var(--nt-far)" />
-      <rect x={0} y={ground - 40} width={W} height={40} fill={`url(#${id}mist)`} />
-      <path d={`M0 ${ground}Q100 ${ground - 8} 200 ${ground - 2}T400 ${ground - 4}V${H}H0Z`} fill="var(--nt-near)" />
+      <path d={`M${-PAD} ${ground - 18}L0 ${ground - 18}L60 ${ground - 44}L110 ${ground - 22}L170 ${ground - 52}L240 ${ground - 20}L300 ${ground - 40}L360 ${ground - 18}L400 ${ground - 30}H${W + PAD}V${H}H${-PAD}Z`} fill="var(--nt-far)" />
+      <rect x={-PAD} y={ground - 40} width={W + 2 * PAD} height={40} fill={`url(#${id}mist)`} />
+      <path d={`M${-PAD} ${ground}L0 ${ground}Q100 ${ground - 8} 200 ${ground - 2}T400 ${ground - 4}H${W + PAD}V${H}H${-PAD}Z`} fill="var(--nt-near)" />
       {RANKED_SUBJECTS.map((s, k) => {
         const v = d.weekBy[k];
         const p = v / max;
@@ -351,9 +351,9 @@ function Aurora({ d, t }: P) {
         </g>
       </g>
       {/* 설산 */}
-      <path d={`M0 ${ground}L50 ${ground - 40}L80 ${ground - 26}L130 ${ground - 62}L190 ${ground - 20}L250 ${ground - 54}L310 ${ground - 18}L360 ${ground - 44}L400 ${ground - 24}V${H}H0Z`} fill="var(--nt-far)" />
+      <path d={`M${-PAD} ${ground}L0 ${ground}L50 ${ground - 40}L80 ${ground - 26}L130 ${ground - 62}L190 ${ground - 20}L250 ${ground - 54}L310 ${ground - 18}L360 ${ground - 44}L400 ${ground - 24}H${W + PAD}V${H}H${-PAD}Z`} fill="var(--nt-far)" />
       <path d={`M122 ${ground - 54}L130 ${ground - 62}L139 ${ground - 52}L133 ${ground - 50}L128 ${ground - 54}Z M242 ${ground - 46}L250 ${ground - 54}L258 ${ground - 45}L251 ${ground - 44}Z`} fill="var(--nt-snow)" opacity={0.6} />
-      <rect x={0} y={ground} width={W} height={H - ground} fill="var(--nt-snow)" opacity={0.18} />
+      <rect x={-PAD} y={ground} width={W + 2 * PAD} height={H - ground} fill="var(--nt-snow)" opacity={0.18} />
       {/* 오두막 */}
       <path d={`M292 ${ground + 4}V${ground - 12}L306 ${ground - 24}L320 ${ground - 12}V${ground + 4}Z`} fill="var(--nt-near)" />
       <path d={`M288 ${ground - 10}L306 ${ground - 27}L324 ${ground - 10}`} stroke="var(--nt-snow)" strokeOpacity={0.7} strokeWidth={2.4} fill="none" />
@@ -382,8 +382,8 @@ function SnowVillage({ d, t }: P) {
   return (
     <svg {...svgProps("눈 오는 마을")}>
       <Sky id={id} hour={d.hour} w={W} h={H} moon={{ x: 356, y: 30, r: 10 }} starsTo={70} t={t} />
-      <path d={`M0 ${ground - 14}Q100 ${ground - 36} 200 ${ground - 18}T400 ${ground - 26}V${H}H0Z`} fill="var(--nt-far)" />
-      <path d={`M0 ${ground}Q140 ${ground - 8} 260 ${ground - 2}T400 ${ground - 4}V${H}H0Z`} fill="var(--nt-snow)" opacity={0.85} />
+      <path d={`M${-PAD} ${ground - 14}L0 ${ground - 14}Q100 ${ground - 36} 200 ${ground - 18}T400 ${ground - 26}H${W + PAD}V${H}H${-PAD}Z`} fill="var(--nt-far)" />
+      <path d={`M${-PAD} ${ground}L0 ${ground}Q140 ${ground - 8} 260 ${ground - 2}T400 ${ground - 4}H${W + PAD}V${H}H${-PAD}Z`} fill="var(--nt-snow)" opacity={0.85} />
       {days.map((day, i) => {
         const x = 22 + i * 52;
         const w = 34 + (i % 2) * 6;
@@ -456,7 +456,7 @@ function Candles({ d, t }: P) {
           <stop offset="1" stopColor="var(--nt-glow)" stopOpacity={0} />
         </radialGradient>
       </defs>
-      <rect x={0} y={0} width={W} height={H} fill={`url(#${id}wall)`} />
+      <rect x={-PAD} y={0} width={W + 2 * PAD} height={H} fill={`url(#${id}wall)`} />
       {/* 작은 창 */}
       <g opacity={0.9}>
         <clipPath id={`${id}win`}>
@@ -544,14 +544,14 @@ function FishTank({ d, t }: P) {
           <stop offset="1" stopColor="var(--dy-cloud)" stopOpacity={0} />
         </linearGradient>
       </defs>
-      <rect x={0} y={0} width={W} height={H} fill={`url(#${id}water)`} />
+      <rect x={-PAD} y={0} width={W + 2 * PAD} height={H} fill={`url(#${id}water)`} />
       {[50, 140, 240, 330].map((x, i) => (
         <polygon key={x} points={`${x - 12},0 ${x + 12},0 ${x + 46 + i * 5},${H} ${x + 6},${H}`} fill={`url(#${id}ray)`} opacity={f(0.55 + 0.45 * wave(t, 1, i * 0.27))} />
       ))}
       {/* 수면 일렁임 */}
-      <path d={`M0 6${Array.from({ length: 21 }, (_, i) => `L${i * 20} ${f(6 + Math.sin(i * 1.3) * 1.5 + wave(t, 1, i * 0.05) * 1.5)}`).join("")}L400 0L0 0Z`} fill="var(--dy-cloud)" opacity={0.35} />
+      <path d={`M${-PAD} 6L0 6${Array.from({ length: 21 }, (_, i) => `L${i * 20} ${f(6 + Math.sin(i * 1.3) * 1.5 + wave(t, 1, i * 0.05) * 1.5)}`).join("")}L${W + PAD} 6L${W + PAD} 0L${-PAD} 0Z`} fill="var(--dy-cloud)" opacity={0.35} />
       {/* 모래·수초·산호 */}
-      <path d={`M0 ${H - 16}Q100 ${H - 26} 200 ${H - 18}T400 ${H - 20}V${H}H0Z`} fill="var(--dy-sand)" />
+      <path d={`M${-PAD} ${H - 16}L0 ${H - 16}Q100 ${H - 26} 200 ${H - 18}T400 ${H - 20}H${W + PAD}V${H}H${-PAD}Z`} fill="var(--dy-sand)" />
       {[20, 32, 44, 360, 374, 150].map((x, i) => (
         <path key={x} d={`M${x} ${H - 16}Q${f(x - 8 + wave(t, 1, i * 0.2) * 5)} ${H - 42} ${f(x + wave(t, 1, i * 0.2 + 0.2) * 6)} ${H - 62 + i * 4}`} stroke="var(--dy-leaf)" strokeWidth={3} fill="none" strokeLinecap="round" />
       ))}

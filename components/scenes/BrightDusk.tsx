@@ -5,7 +5,7 @@
 
 import { useId, useMemo, type ComponentType } from "react";
 import { clockHm, type SceneData } from "@/lib/scenes";
-import { BrightSky, Header, SH, SW, TAU, f, flow, hash, subjColor, svgAttrs, todayRatio, topIdx, unitColors, wave } from "@/components/scenes/kit";
+import { PAD, BrightSky, Header, SH, SW, TAU, f, flow, hash, subjColor, svgAttrs, todayRatio, topIdx, unitColors, wave } from "@/components/scenes/kit";
 
 type P = { d: SceneData; t?: number };
 
@@ -78,7 +78,7 @@ function Ferris({ d, t }: P) {
         const y = 150 + Math.sin((x / 200) * Math.PI) * 9;
         return <circle key={i} cx={f(x)} cy={f(y + 2)} r={1.8} fill={subjColor(i % 6)} opacity={f(0.65 + 0.35 * wave(t, 2, i * 0.09))} />;
       })}
-      <rect x={0} y={170} width={SW} height={20} fill="var(--dy-dusk-ink)" />
+      <rect x={-PAD} y={170} width={SW + 2 * PAD} height={20} fill="var(--dy-dusk-ink)" />
       <Header
         x={20}
         y={28}
@@ -116,10 +116,10 @@ function Bike({ d, t }: P) {
       {Array.from({ length: 16 }, (_, i) => (
         <rect key={i} x={i * 26} y={f(112 - hash(i * 2.1) * 30)} width={22} height={40} fill="var(--dy-dusk-ink)" opacity={0.5} />
       ))}
-      <path d="M0 112H400" stroke="var(--dy-dusk-ink)" strokeWidth={2} opacity={0.6} />
-      <rect x={0} y={112} width={SW} height={30} fill={`url(#${id}river)`} />
+      <path d={`M${-PAD} 112H${SW + PAD}`} stroke="var(--dy-dusk-ink)" strokeWidth={2} opacity={0.6} />
+      <rect x={-PAD} y={112} width={SW + 2 * PAD} height={30} fill={`url(#${id}river)`} />
       {Array.from({ length: 5 }, (_, i) => (
-        <line key={i} x1={0} x2={SW} y1={116 + i * 5} y2={116 + i * 5} stroke="var(--dy-dusk-3)" strokeWidth={0.8} strokeDasharray={`${10 + i * 3} ${20 + i * 5}`} strokeDashoffset={f(go * (30 + i * 8))} opacity={0.5} />
+        <line key={i} x1={-PAD} x2={SW + PAD} y1={116 + i * 5} y2={116 + i * 5} stroke="var(--dy-dusk-3)" strokeWidth={0.8} strokeDasharray={`${10 + i * 3} ${20 + i * 5}`} strokeDashoffset={f(go * (30 + i * 8))} opacity={0.5} />
       ))}
       {/* 가로수 (50마다 되풀이 → 한 바퀴에 한 칸 뒤로) */}
       <g transform={`translate(${f(go * 100)} 0)`}>
@@ -134,7 +134,7 @@ function Bike({ d, t }: P) {
           );
         })}
       </g>
-      <rect x={0} y={road} width={SW} height={SH - road} fill="var(--dy-dusk-ink)" />
+      <rect x={-PAD} y={road} width={SW + 2 * PAD} height={SH - road} fill="var(--dy-dusk-ink)" />
       <g transform={`translate(${f(go * 40)} 0)`}>
         {Array.from({ length: 12 }, (_, i) => (
           <rect key={i} x={(i - 1) * 40} y={road + 10} width={20} height={2} fill="var(--dy-dusk-3)" opacity={0.6} />
@@ -200,7 +200,7 @@ function Hanok({ d, t }: P) {
       </defs>
       <BrightSky id={id} light="dusk" w={SW} h={SH} sun={{ x: 330, y: 70, r: 16 }} clouds={2} t={t} />
       {/* 먼 산 */}
-      <path d="M0 120Q60 84 130 108T260 96T400 104V190H0Z" fill="var(--dy-mtn-2)" opacity={0.8} />
+      <path d={`M${-PAD} 120L0 120Q60 84 130 108T260 96T400 104H${SW + PAD}V${SH}H${-PAD}Z`} fill="var(--dy-mtn-2)" opacity={0.8} />
       {/* 굴뚝 연기 */}
       {Array.from({ length: 6 }, (_, i) => {
         const u = flow(t, 1, i / 6);

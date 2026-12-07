@@ -12,7 +12,7 @@
 import { useId, useMemo } from "react";
 import { clockHm, type SceneData } from "@/lib/scenes";
 import { RANKED_SUBJECTS, SUBJECT_COLOR } from "@/lib/subjects";
-import { Header, SANS, Sky, TAU, f, flow, hash, outline, shortH, topIdx, wave } from "@/components/scenes/kit";
+import { PAD, Header, SANS, Sky, TAU, f, flow, hash, outline, shortH, topIdx, wave } from "@/components/scenes/kit";
 
 const subjColor = (k: number) => SUBJECT_COLOR[RANKED_SUBJECTS[k]];
 /** 모든 장면의 속성: d = 기록, t = 움직임 순간(0~1, 없으면 멈춤 — kit.tsx) */
@@ -98,10 +98,10 @@ export function NightCity({ d, t }: SceneProps) {
   const ax = today ? today.x + plan.bw / 2 : 0;
   const blink = 0.5 + 0.5 * wave(t, 1);
   return (
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox={`0 0 ${CW} ${CH}`} className="block h-auto w-full" fontFamily={SANS} role="img" aria-label="공부 도시">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox={`${-PAD} 0 ${CW + 2 * PAD} ${CH}`} className="block h-auto w-full" fontFamily={SANS} role="img" aria-label="공부 도시">
       <defs>
         <clipPath id={`${id}water`}>
-          <rect x={0} y={CGROUND} width={CW} height={CH - CGROUND} />
+          <rect x={-PAD} y={CGROUND} width={CW + 2 * PAD} height={CH - CGROUND} />
         </clipPath>
       </defs>
       <Sky id={id} hour={d.hour} w={CW} h={CH} moon={{ x: 352, y: 32, r: 12 }} starsTo={CGROUND - 50} t={t} />
@@ -117,7 +117,7 @@ export function NightCity({ d, t }: SceneProps) {
       )}
       {blocks}
       {/* 강물과 비친 불빛 — 비친 그림이 살짝 일렁이고 물결이 흐른다 */}
-      <rect x={0} y={CGROUND} width={CW} height={CH - CGROUND} fill="var(--nt-ink)" opacity={0.72} />
+      <rect x={-PAD} y={CGROUND} width={CW + 2 * PAD} height={CH - CGROUND} fill="var(--nt-ink)" opacity={0.72} />
       <g clipPath={`url(#${id}water)`} opacity={0.4}>
         <g transform={`translate(${f(wave(t, 1) * 1.2)} ${CGROUND * 2 + 1}) scale(1 -1)`}>{reflection}</g>
       </g>
@@ -136,7 +136,7 @@ export function NightCity({ d, t }: SceneProps) {
           />
         );
       })}
-      <rect x={0} y={CGROUND} width={CW} height={0.8} fill="var(--nt-building-edge)" />
+      <rect x={-PAD} y={CGROUND} width={CW + 2 * PAD} height={0.8} fill="var(--nt-building-edge)" />
       <Header x={22} y={30} title={`오늘 ${clockHm(d.todaySec)}`} sub={`최근 14일 · 창문 하나 = ${plan.unit}분`} running={d.running} />
     </svg>
   );
@@ -161,7 +161,7 @@ export function StudyDesk({ d, t }: SceneProps) {
   const hh = Math.floor(Math.round(d.todaySec / 60) / 60);
   const mm = Math.round(d.todaySec / 60) % 60;
   return (
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full" fontFamily={SANS} role="img" aria-label="공부방 창가">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox={`${-PAD} 0 ${W + 2 * PAD} ${H}`} className="block h-auto w-full" fontFamily={SANS} role="img" aria-label="공부방 창가">
       <defs>
         <radialGradient id={`${id}wall`} cx="0.8" cy="0.42" r="0.85">
           <stop offset="0" stopColor="var(--nt-wall-2)" />
@@ -179,7 +179,7 @@ export function StudyDesk({ d, t }: SceneProps) {
           <rect x={26} y={18} width={146} height={108} rx={2} />
         </clipPath>
       </defs>
-      <rect x={0} y={0} width={W} height={H} fill={`url(#${id}wall)`} />
+      <rect x={-PAD} y={0} width={W + 2 * PAD} height={H} fill={`url(#${id}wall)`} />
       {/* 창밖 */}
       <g clipPath={`url(#${id}win)`}>
         <Sky id={id} hour={d.hour} w={W} h={130} moon={{ x: 140, y: 42, r: 10 }} starsTo={80} t={t} />
@@ -219,10 +219,10 @@ export function StudyDesk({ d, t }: SceneProps) {
         </text>
       </g>
       {/* 따뜻한 방 공기 */}
-      <rect x={0} y={0} width={W} height={H} fill={`url(#${id}warm)`} />
+      <rect x={-PAD} y={0} width={W + 2 * PAD} height={H} fill={`url(#${id}warm)`} />
       {/* 책상 */}
-      <rect x={0} y={desk} width={W} height={H - desk} fill="var(--nt-wood-2)" />
-      <rect x={0} y={desk} width={W} height={5} fill="var(--nt-wood)" />
+      <rect x={-PAD} y={desk} width={W + 2 * PAD} height={H - desk} fill="var(--nt-wood-2)" />
+      <rect x={-PAD} y={desk} width={W + 2 * PAD} height={5} fill="var(--nt-wood)" />
       {/* 머그컵과 김 */}
       <g>
         {/* 김이 피어오른다 */}
@@ -292,7 +292,7 @@ export function FireflyJars({ d, t }: SceneProps) {
     </g>
   );
   return (
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full" fontFamily={SANS} role="img" aria-label="반딧불 병">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox={`${-PAD} 0 ${W + 2 * PAD} ${H}`} className="block h-auto w-full" fontFamily={SANS} role="img" aria-label="반딧불 병">
       <defs>
         <radialGradient id={`${id}fly`}>
           <stop offset="0" stopColor="var(--nt-firefly)" stopOpacity={0.75} />
@@ -307,7 +307,7 @@ export function FireflyJars({ d, t }: SceneProps) {
       {pines.map((p, i) => (
         <path key={i} d={`M${f(p.x)} ${shelf}L${f(p.x + 9)} ${f(shelf - p.h)}L${f(p.x + 18)} ${shelf}Z`} fill={i % 3 ? "var(--nt-far)" : "var(--nt-near)"} />
       ))}
-      <rect x={0} y={shelf} width={W} height={H - shelf} fill="var(--nt-ink)" />
+      <rect x={-PAD} y={shelf} width={W + 2 * PAD} height={H - shelf} fill="var(--nt-ink)" />
       {Array.from({ length: 60 }, (_, i) => {
         const x = i * 6.8 + hash(i) * 4;
         return <path key={i} d={`M${f(x)} ${H}q1 -8 ${f(-2 + hash(i * 3) * 4)} -${f(10 + hash(i * 5) * 10)}`} stroke="var(--nt-near)" strokeWidth={1.4} fill="none" />;
@@ -369,9 +369,9 @@ export function NightTrain({ d, t }: SceneProps) {
   const max = Math.max(1, ...days.map((x) => x.total));
   const litCars = days.filter((x) => x.total > 0).length;
   const far = useMemo(() => {
-    let p = `M0 ${H}L0 104`;
-    for (let x = 0; x <= W + 22; x += 22) p += `L${x} ${f(104 - hash(1 + x * 0.13) * 38)}`;
-    return p + `L${W} ${H}Z`;
+    let p = `M${-PAD} ${H}L${-PAD} 104`;
+    for (let x = -22; x <= W + PAD + 22; x += 22) p += `L${x} ${f(104 - hash(1 + x * 0.13) * 38)}`;
+    return p + `L${W + PAD} ${H}Z`;
   }, []);
   // 가까운 언덕: 50마다 같은 모양이 되풀이돼야 한 바퀴 뒤에 이어진다
   const NEAR = 50;
@@ -383,7 +383,7 @@ export function NightTrain({ d, t }: SceneProps) {
   const go = flow(t, 1); // 0~1
   const rattle = (i: number) => (t === undefined ? 0 : wave(t, 4, i * 0.13) * 0.35);
   return (
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full" fontFamily={SANS} role="img" aria-label="공부 열차">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox={`${-PAD} 0 ${W + 2 * PAD} ${H}`} className="block h-auto w-full" fontFamily={SANS} role="img" aria-label="공부 열차">
       <defs>
         <radialGradient id={`${id}smoke`}>
           <stop offset="0" stopColor="var(--nt-smoke)" stopOpacity={0.9} />
@@ -398,7 +398,7 @@ export function NightTrain({ d, t }: SceneProps) {
       <path d={far} fill="var(--nt-far)" />
       <path d={near} fill="var(--nt-near)" transform={`translate(${f(go * NEAR)} 0)`} />
       {/* 호수와 다리 */}
-      <rect x={0} y={rail + 6} width={W} height={H - rail - 6} fill="var(--nt-ink)" opacity={0.85} />
+      <rect x={-PAD} y={rail + 6} width={W + 2 * PAD} height={H - rail - 6} fill="var(--nt-ink)" opacity={0.85} />
       {days.map((day, i) => {
         if (!day.total) return null;
         const x = 68 + i * 44;
@@ -407,7 +407,7 @@ export function NightTrain({ d, t }: SceneProps) {
       {Array.from({ length: 4 }, (_, i) => (
         <path
           key={`w${i}`}
-          d={`M-60 ${rail + 24 + i * 9}H${W}`}
+          d={`M-60 ${rail + 24 + i * 9}H${W + PAD}`}
           stroke="var(--nt-building-edge)"
           strokeWidth={0.8}
           strokeDasharray={`${14 + i * 5} ${26 + i * 7}`}
@@ -415,7 +415,7 @@ export function NightTrain({ d, t }: SceneProps) {
           opacity={0.35}
         />
       ))}
-      <rect x={0} y={rail + 1} width={W} height={5} fill="var(--nt-ink)" />
+      <rect x={-PAD} y={rail + 1} width={W + 2 * PAD} height={5} fill="var(--nt-ink)" />
       <g transform={`translate(${f(go * 80 - 40)} 0)`}>
         {Array.from({ length: 14 }, (_, i) => {
           const x = (i - 2) * 40;
@@ -427,7 +427,7 @@ export function NightTrain({ d, t }: SceneProps) {
         ))}
         <path d={`M-80 ${rail - 7}H${W + 80}`} stroke="var(--nt-building-edge)" strokeWidth={0.8} opacity={0.3} />
       </g>
-      <path d={`M0 ${rail}H${W}`} stroke="var(--nt-muted)" strokeWidth={0.8} opacity={0.5} />
+      <path d={`M${-PAD} ${rail}H${W + PAD}`} stroke="var(--nt-muted)" strokeWidth={0.8} opacity={0.5} />
       {/* 연기 — 굴뚝에서 나와 뒤로 퍼지며 옅어진다 */}
       {t === undefined
         ? [

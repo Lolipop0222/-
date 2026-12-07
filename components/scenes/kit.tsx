@@ -59,13 +59,13 @@ export function Sky({ id, hour, w, h, moon, starsTo, t }: { id: string; hour: nu
           <stop offset="1" stopColor="var(--nt-moon)" stopOpacity={0} />
         </radialGradient>
       </defs>
-      <rect x={0} y={0} width={w} height={h} fill={`url(#${id}sky)`} />
+      <rect x={-PAD} y={0} width={w + 2 * PAD} height={h} fill={`url(#${id}sky)`} />
       {Array.from({ length: starN }, (_, i) => {
         const r = 0.35 + hash(i * 1.7 + 3) * 0.95;
         const base = 0.35 + hash(i * 5.9) * 0.6;
         // 셋 중 하나는 반짝인다
         const tw = i % 3 === 0 ? 0.55 + 0.45 * wave(t, 1 + (i % 2), hash(i * 2.2)) : 1;
-        return <circle key={i} cx={f(4 + hash(i * 3.1) * (w - 8))} cy={f(4 + hash(i * 7.3) * starsTo)} r={f(r)} fill="var(--nt-star)" opacity={f(base * tw)} />;
+        return <circle key={i} cx={f(4 - PAD + hash(i * 3.1) * (w + 2 * PAD - 8))} cy={f(4 + hash(i * 7.3) * starsTo)} r={f(r)} fill="var(--nt-star)" opacity={f(base * tw)} />;
       })}
       {moon && (
         <g opacity={p === "day" ? 0.55 : 1}>
@@ -126,9 +126,9 @@ export function BrightSky({ id, light, w, h, sun, clouds = 3, t }: { id: string;
           <stop offset="1" stopColor={light === "dusk" ? "var(--dy-sun-2)" : "var(--dy-sun)"} stopOpacity={0} />
         </radialGradient>
       </defs>
-      <rect x={0} y={0} width={w} height={h} fill={`url(#${id}bsky)`} />
+      <rect x={-PAD} y={0} width={w + 2 * PAD} height={h} fill={`url(#${id}bsky)`} />
       {light === "dawn" &&
-        Array.from({ length: 10 }, (_, i) => <circle key={i} cx={f(10 + hash(i * 3.1) * (w - 20))} cy={f(4 + hash(i * 7.3) * 34)} r={0.7} fill="var(--nt-star)" opacity={f(0.35 + 0.3 * wave(t, 1, hash(i)))} />)}
+        Array.from({ length: 10 }, (_, i) => <circle key={i} cx={f(10 - PAD + hash(i * 3.1) * (w + 2 * PAD - 20))} cy={f(4 + hash(i * 7.3) * 34)} r={0.7} fill="var(--nt-star)" opacity={f(0.35 + 0.3 * wave(t, 1, hash(i)))} />)}
       {sun && (
         <g>
           <circle cx={sun.x} cy={sun.y} r={f(sun.r * (3.2 + 0.15 * wave(t, 1)))} fill={`url(#${id}bsun)`} />
@@ -175,13 +175,22 @@ export function unitColors(by: number[], n: number, color: (k: number) => string
 export const SW = 400;
 export const SH = 190;
 export const SQ = 200;
+/**
+ * 가로 그림의 양옆 여유 (2026-12-07, 사용자: "가로 기준으로, 내 탭(갤럭시 탭 S9 FE+) 기준"):
+ * 탭을 가로로 놓은 홈 화면의 4×2 위젯은 약 416×176dp = 2.36:1 인데 그림은 400×190(2.1:1)이었다.
+ * 그래서 그림 자리는 그대로(0~400) 두고 보이는 틀을 양옆 24씩 넓혀 448×190(2.36:1)으로 — 하늘·땅·물 같은 배경은 -PAD~SW+PAD까지 그린다.
+ */
+export const PAD = 24;
+/** 가로 그림의 실제 틀 너비 (448) */
+export const FW = SW + 2 * PAD;
 /** 과목 순서(국영수사과역) k번째 색 */
 export const subjColor = (k: number) => `var(--s-${["kor", "eng", "math", "soc", "sci", "his"][k]})`;
 /** 오늘 정도 (0~1): 공부 중이면 1, 아니면 오늘 ÷ max(최근 평균, 2시간) */
 export const todayLevel = (d: { running: unknown; todaySec: number; avg14: number }) => (d.running ? 1 : Math.min(1, d.todaySec / Math.max(d.avg14, 7200)));
 export const svgAttrs = (label: string, w = SW, h = SH) => ({
   xmlns: "http://www.w3.org/2000/svg",
-  viewBox: `0 0 ${w} ${h}`,
+  // 가로 그림은 양옆 PAD만큼 넓게 보인다 (위 PAD 설명)
+  viewBox: w === SW && h === SH ? `${-PAD} 0 ${FW} ${h}` : `0 0 ${w} ${h}`,
   className: "block h-auto w-full",
   fontFamily: SANS,
   role: "img",

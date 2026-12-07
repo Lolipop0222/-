@@ -12,7 +12,7 @@ import { chartThemeOf } from "@/lib/chartTheme";
 import { BalanceRadar, DailyStack, HourClock, WeekdayBars, WeeklyTrend } from "@/components/stats/Charts";
 import { Constellation, DayBarcode, RhythmSvg, SubjectStream, rhythmPeak } from "@/components/stats/CreativeCharts";
 import { StudyCity, StudyWave, SubjectOrbits } from "@/components/stats/ArtCharts";
-import { SQ, SW, SH, f, svgAttrs } from "@/components/scenes/kit";
+import { FW, SQ, SH, f, svgAttrs } from "@/components/scenes/kit";
 import type { SceneData } from "@/lib/scenes";
 import {
   WEEKDAYS,
@@ -45,9 +45,9 @@ const recent = (d: SceneData, n: number) => {
 /** 위젯 틀: 바탕 + 제목(왼쪽) + 한 줄 설명(가로는 오른쪽, 정사각은 제목 아래) + 그래프 자리 */
 function Frame({ label, wide, title, sub, children }: { label: string; wide: boolean; title: string; sub: string; children: ReactNode }) {
   const id = useId().replace(/:/g, "");
-  const w = wide ? SW : SQ;
+  const w = wide ? FW : SQ; // 가로는 탭 가로 홈 화면 4×2 비율(448×190, kit.tsx PAD)
   const h = wide ? SH : SQ;
-  const area = wide ? { x: 8, y: 32, width: SW - 16, height: SH - 46 } : { x: 2, y: 38, width: SQ - 4, height: SQ - 40 };
+  const area = wide ? { x: 8, y: 32, width: FW - 16, height: SH - 46 } : { x: 2, y: 38, width: SQ - 4, height: SQ - 40 };
   return (
     <svg {...svgAttrs(label, w, h)} className="stat-scene block h-auto w-full">
       <defs>
@@ -101,7 +101,7 @@ function Stream({ d }: P) {
   const weeks = weeklyBySubject(st.recs, st.today, 12);
   return (
     <Frame label="과목 흐름" wide title="과목 흐름" sub="12주 · 과목 구성이 어떻게 바뀌었는지">
-      <SubjectStream weeks={weeks} w={420} />
+      <SubjectStream weeks={weeks} w={472} />
     </Frame>
   );
 }
@@ -111,7 +111,7 @@ function Wave({ d }: P) {
   const recs = recent(d, 28);
   return (
     <Frame label="공부 음파" wide title="공부 음파" sub={`최근 4주 · 합계 ${hmText(recs.reduce((a, r) => a + r.sec, 0))}`}>
-      <StudyWave recs={recs} from={st.today - 27} to={st.today} w={450} />
+      <StudyWave recs={recs} from={st.today - 27} to={st.today} w={506} />
     </Frame>
   );
 }
@@ -121,7 +121,7 @@ function City({ d }: P) {
   const days = dailySeries(st.recs, st.today - 30, st.today);
   return (
     <Frame label="한 달의 도시" wide title="한 달의 도시" sub="건물 하나 = 하루 · 창문 색 = 과목">
-      <StudyCity days={days} today={st.today} w={390} h={152} />
+      <StudyCity days={days} today={st.today} w={439} h={152} />
     </Frame>
   );
 }
@@ -132,7 +132,7 @@ function Daily({ d }: P) {
   const sum = days.reduce((a, x) => a + x.total, 0);
   return (
     <Frame label="날짜별 공부 시간" wide title="날짜별 공부" sub={`최근 14일 · 합계 ${hmText(sum)}`}>
-      <DailyStack days={days} t={T} w={420} />
+      <DailyStack days={days} t={T} w={472} />
     </Frame>
   );
 }
@@ -142,7 +142,7 @@ function Trend({ d }: P) {
   const weeks = weeklyTrend(st.recs, st.today, 12);
   return (
     <Frame label="주별 추세" wide title="주별 추세" sub="12주 · 선은 4주 평균">
-      <WeeklyTrend weeks={weeks} t={T} w={394} />
+      <WeeklyTrend weeks={weeks} t={T} w={443} />
     </Frame>
   );
 }
@@ -162,12 +162,12 @@ function Weekday({ d }: P) {
 function Donut({ d }: P) {
   const by = subjectTotals(recent(d, 7));
   const total = RANKED_SUBJECTS.reduce((a, s) => a + by[s], 0);
-  const [cx, cy, R] = [74, 72, 50];
+  const [cx, cy, R] = [84, 72, 50];
   const C = 2 * Math.PI * R;
   let acc = 0;
   return (
     <Frame label="이번 주 과목" wide title="이번 주 과목" sub="최근 7일">
-      <svg viewBox="0 0 384 152">
+      <svg viewBox="0 0 432 152">
         <circle cx={cx} cy={cy} r={R} fill="none" stroke="var(--surface-2)" strokeWidth={18} />
         {total > 0 &&
           RANKED_SUBJECTS.map((s) => {
@@ -199,17 +199,17 @@ function Donut({ d }: P) {
         {RANKED_SUBJECTS.map((s, i) => {
           const y = 14 + i * 22;
           const pct = total ? by[s] / total : 0;
-          const bx = 186;
-          const bw = 120;
+          const bx = 214;
+          const bw = 158;
           return (
             <g key={s}>
-              <rect x={150} y={y - 7} width={8} height={8} rx={2} fill={SUBJECT_COLOR[s]} />
-              <text x={163} y={y} fontSize="10" fontWeight={700} fill="var(--text)">
+              <rect x={172} y={y - 7} width={8} height={8} rx={2} fill={SUBJECT_COLOR[s]} />
+              <text x={185} y={y} fontSize="10" fontWeight={700} fill="var(--text)">
                 {s}
               </text>
               <rect x={bx} y={y - 5.5} width={bw} height={5} rx={2.5} fill="var(--surface-2)" />
               {pct > 0 && <rect x={bx} y={y - 5.5} width={f(Math.max(5, bw * pct))} height={5} rx={2.5} fill={SUBJECT_COLOR[s]} />}
-              <text x={376} y={y} textAnchor="end" fontSize="9.5" fill="var(--muted)">
+              <text x={424} y={y} textAnchor="end" fontSize="9.5" fill="var(--muted)">
                 {by[s] ? hShort(by[s]) : "-"}
               </text>
             </g>

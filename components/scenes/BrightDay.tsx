@@ -6,7 +6,7 @@
 import { useId, useMemo, type ComponentType } from "react";
 import { clockHm, type SceneData } from "@/lib/scenes";
 import { RANKED_SUBJECTS } from "@/lib/subjects";
-import { BrightSky, Cloud, Header, SH, SQ, SW, TAU, f, flow, hash, shortH, subjColor, svgAttrs, todayLevel, todayRatio, topIdx, unitColors, wave } from "@/components/scenes/kit";
+import { PAD, BrightSky, Cloud, Header, SH, SQ, SW, TAU, f, flow, hash, shortH, subjColor, svgAttrs, todayLevel, todayRatio, topIdx, unitColors, wave } from "@/components/scenes/kit";
 
 type P = { d: SceneData; t?: number };
 const SHORT = ["국", "영", "수", "사", "과", "역"];
@@ -16,9 +16,9 @@ function Meadow({ id, t, ground = 150, sun = { x: 360, y: 34, r: 14 } }: { id: s
   return (
     <>
       <BrightSky id={id} light="day" w={SW} h={SH} sun={sun} clouds={3} t={t} />
-      <path d={`M0 ${ground}V${ground - 30}Q70 ${ground - 52} 150 ${ground - 32}T300 ${ground - 36}T400 ${ground - 44}V${ground}Z`} fill="var(--dy-hill-far)" />
-      <path d={`M0 ${ground + 4}V${ground - 14}Q90 ${ground - 32} 190 ${ground - 16}T400 ${ground - 18}V${ground + 4}Z`} fill="var(--dy-hill)" />
-      <rect x={0} y={ground} width={SW} height={SH - ground} fill="var(--dy-grass)" />
+      <path d={`M${-PAD} ${ground}V${ground - 30}H0Q70 ${ground - 52} 150 ${ground - 32}T300 ${ground - 36}T400 ${ground - 44}H${SW + PAD}V${ground}Z`} fill="var(--dy-hill-far)" />
+      <path d={`M${-PAD} ${ground + 4}V${ground - 14}H0Q90 ${ground - 32} 190 ${ground - 16}T400 ${ground - 18}H${SW + PAD}V${ground + 4}Z`} fill="var(--dy-hill)" />
+      <rect x={-PAD} y={ground} width={SW + 2 * PAD} height={SH - ground} fill="var(--dy-grass)" />
     </>
   );
 }
@@ -100,13 +100,13 @@ function Garden({ d, t }: P) {
   return (
     <svg {...svgAttrs("과목 텃밭")}>
       <Meadow id={id} t={t} ground={120} />
-      <rect x={0} y={120} width={SW} height={70} fill="var(--dy-grass)" />
+      <rect x={-PAD} y={120} width={SW + 2 * PAD} height={70} fill="var(--dy-grass)" />
       {/* 울타리 */}
       {Array.from({ length: 21 }, (_, i) => (
         <rect key={i} x={i * 20} y={104} width={5} height={20} rx={2} fill="var(--dy-cream)" />
       ))}
-      <rect x={0} y={109} width={SW} height={3} fill="var(--dy-cream)" />
-      <rect x={0} y={117} width={SW} height={3} fill="var(--dy-cream)" />
+      <rect x={-PAD} y={109} width={SW + 2 * PAD} height={3} fill="var(--dy-cream)" />
+      <rect x={-PAD} y={117} width={SW + 2 * PAD} height={3} fill="var(--dy-cream)" />
       {RANKED_SUBJECTS.map((s, k) => {
         const x0 = 14 + k * 64;
         const plants = Math.min(4, Math.ceil(hours[k]));
@@ -195,9 +195,9 @@ function Beach({ d, t }: P) {
         </linearGradient>
       </defs>
       <BrightSky id={id} light="day" w={SW} h={SH} sun={{ x: 200, y: 30, r: 13 }} clouds={3} t={t} />
-      <rect x={0} y={sea} width={SW} height={60} fill={`url(#${id}sea)`} />
+      <rect x={-PAD} y={sea} width={SW + 2 * PAD} height={60} fill={`url(#${id}sea)`} />
       {Array.from({ length: 5 }, (_, i) => (
-        <path key={i} d={`M-40 ${sea + 8 + i * 8}H${SW}`} stroke="var(--dy-cloud)" strokeOpacity={0.4} strokeWidth={1} strokeDasharray={`${12 + i * 3} ${26 + i * 4}`} strokeDashoffset={f(flow(t, 1) * (38 + i * 7) * (i % 2 ? 1 : -1))} />
+        <path key={i} d={`M-40 ${sea + 8 + i * 8}H${SW + PAD}`} stroke="var(--dy-cloud)" strokeOpacity={0.4} strokeWidth={1} strokeDasharray={`${12 + i * 3} ${26 + i * 4}`} strokeDashoffset={f(flow(t, 1) * (38 + i * 7) * (i % 2 ? 1 : -1))} />
       ))}
       {/* 멀리 돛단배 */}
       <g transform={`translate(${f(90 + wave(t, 1) * 3)} ${f(sea + 2 + wave(t, 2) * 0.8)})`}>
@@ -205,8 +205,8 @@ function Beach({ d, t }: P) {
         <path d="M0 -1V-18L10 -2Z" fill="var(--dy-cloud)" />
       </g>
       {/* 모래 + 파도 */}
-      <path d={`M0 ${SH}V${f(shore(0))}` + Array.from({ length: 21 }, (_, i) => `L${i * 20} ${f(shore(i * 20))}`).join("") + `V${SH}Z`} fill="var(--dy-sand)" />
-      <path d={`M0 ${f(shore(0) - 2)}` + Array.from({ length: 21 }, (_, i) => `L${i * 20} ${f(shore(i * 20) - 2 + Math.sin(i * 1.7) * 1.5)}`).join("")} stroke="var(--dy-cloud)" strokeWidth={2.4} fill="none" opacity={0.9} />
+      <path d={`M${-PAD} ${SH}V${f(shore(0))}` + Array.from({ length: 21 }, (_, i) => `L${i * 20} ${f(shore(i * 20))}`).join("") + `H${SW + PAD}V${SH}Z`} fill="var(--dy-sand)" />
+      <path d={`M${-PAD} ${f(shore(0) - 2)}` + Array.from({ length: 21 }, (_, i) => `L${i * 20} ${f(shore(i * 20) - 2 + Math.sin(i * 1.7) * 1.5)}`).join("") + `H${SW + PAD}`} stroke="var(--dy-cloud)" strokeWidth={2.4} fill="none" opacity={0.9} />
       {/* 발자국 = 연속 */}
       {Array.from({ length: steps }, (_, i) => {
         const x = 30 + i * 17;
@@ -408,10 +408,10 @@ function Track({ d, t }: P) {
         const y = 60 + Math.sin((x / 200) * Math.PI) * 8;
         return <path key={i} d={`M${x} ${f(y)}h8l${f(-4 + wave(t, 2, i * 0.08))} ${f(8 + wave(t, 2, i * 0.08) * 1.5)}Z`} fill={subjColor(i % 6)} />;
       })}
-      <rect x={0} y={80} width={SW} height={110} fill="var(--dy-grass)" />
-      <rect x={0} y={lane0 - 6} width={SW} height={lh * 6 + 4} fill="var(--dy-track)" />
+      <rect x={-PAD} y={80} width={SW + 2 * PAD} height={110} fill="var(--dy-grass)" />
+      <rect x={-PAD} y={lane0 - 6} width={SW + 2 * PAD} height={lh * 6 + 4} fill="var(--dy-track)" />
       {Array.from({ length: 7 }, (_, i) => (
-        <line key={i} x1={0} x2={SW} y1={lane0 - 6 + i * lh} y2={lane0 - 6 + i * lh} stroke="var(--dy-cloud)" strokeWidth={0.8} opacity={0.8} />
+        <line key={i} x1={-PAD} x2={SW + PAD} y1={lane0 - 6 + i * lh} y2={lane0 - 6 + i * lh} stroke="var(--dy-cloud)" strokeWidth={0.8} opacity={0.8} />
       ))}
       {/* 결승선 체크무늬 */}
       {Array.from({ length: 18 }, (_, i) => (
@@ -548,8 +548,8 @@ function RainyWindow({ d, t }: P) {
           <stop offset="1" stopColor="var(--nt-glow)" stopOpacity={0} />
         </radialGradient>
       </defs>
-      <rect x={0} y={0} width={SW} height={SH} fill="var(--dy-wall)" />
-      <rect x={0} y={0} width={SW} height={8} fill="var(--dy-wall-2)" />
+      <rect x={-PAD} y={0} width={SW + 2 * PAD} height={SH} fill="var(--dy-wall)" />
+      <rect x={-PAD} y={0} width={SW + 2 * PAD} height={8} fill="var(--dy-wall-2)" />
       {/* 창 */}
       <g clipPath={`url(#${id}win)`}>
         <rect x={170} y={16} width={214} height={118} fill={`url(#${id}rain)`} />
@@ -579,8 +579,8 @@ function RainyWindow({ d, t }: P) {
       {/* 스탠드 빛 */}
       <circle cx={78} cy={112} r={f(60 + lv * 40)} fill={`url(#${id}lamp)`} opacity={f(0.3 + lv * 0.7)} />
       {/* 책상 */}
-      <rect x={0} y={146} width={SW} height={10} fill="var(--dy-wood)" />
-      <rect x={0} y={156} width={SW} height={34} fill="var(--dy-wood-2)" />
+      <rect x={-PAD} y={146} width={SW + 2 * PAD} height={10} fill="var(--dy-wood)" />
+      <rect x={-PAD} y={156} width={SW + 2 * PAD} height={34} fill="var(--dy-wood-2)" />
       {/* 스탠드 */}
       <path d="M54 146h26M67 146V112L88 92" stroke="var(--dy-roof)" strokeWidth={3} fill="none" strokeLinecap="round" />
       <path d="M76 84L102 92L92 108Z" fill="var(--dy-roof)" />

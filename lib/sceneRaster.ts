@@ -13,7 +13,7 @@
 import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
-import { SCENE_FRAMES } from "@/components/scenes/kit";
+import { FW, SCENE_FRAMES, SH, SQ } from "@/components/scenes/kit";
 import { sceneByKey } from "@/components/scenes/registry";
 import type { SceneData } from "@/lib/scenes";
 
@@ -53,7 +53,7 @@ function varResolver(): { resolve: (markup: string) => string; done: () => void 
  * 위아래 띠가 탁자·땅 색으로 늘어나 잘린 것처럼 보였다(사용자: "촛불 왜 더 잘려, 다른 것도 너무 작아").
  */
 export function sceneBand(wide: boolean, px?: [number, number, number?]): [number, number] {
-  const c = wide ? 400 / 190 : 1; // 그림 비율
+  const c = wide ? FW / SH : 1; // 그림 비율 (가로 448×190 — kit.tsx PAD)
   const est = px ? px[0] / px[1] : c;
   if (px?.[2] === 1) {
     // 새 APK가 런처에게서 받은 실제 크기 — 여유 5%만. 위젯이 그림보다 넓으면 높이를 꽉 채운다
@@ -124,7 +124,8 @@ export async function renderSceneFrames(key: string, data: SceneData, frames = S
   if (!scene) return [];
   if (scene.still) frames = 1; // 통계 그림은 움직임이 없다 — 선명한 PNG 한 장
   const anim = frames > 1;
-  let [w, h] = scene.wide ? (anim ? [576, 274] : [900, 428]) : anim ? [336, 336] : [500, 500];
+  // 크기를 모르면 갤럭시 탭 S9 FE+ 가로 홈 화면의 4×2(약 2.36:1)·2×2 비율로
+  let [w, h] = scene.wide ? (anim ? [624, 264] : [1000, 424]) : anim ? [336, 336] : [500, 500];
   // 크기를 알려 주는 APK(_v 3 이상)면 캔버스를 가장 넓은 경우(hi) 비율로, 높이는 위젯 실제 높이로 — 위젯에서 높이가 꽉 찬다
   const band = px ? sceneBand(!!scene.wide, px) : undefined;
   if (px && band) {
@@ -142,7 +143,7 @@ export async function renderSceneFrames(key: string, data: SceneData, frames = S
     for (let i = 0; i < frames; i++) {
       flushSync(() => root.render(createElement(scene.C, { d: data, t: anim ? i / frames : undefined })));
       const svg = resolve(host.innerHTML);
-      out.push(await toPng(svg, w, h, anim, scene.wide ? 400 : 200, scene.wide ? 190 : 200, band));
+      out.push(await toPng(svg, w, h, anim, scene.wide ? FW : SQ, scene.wide ? SH : SQ, band));
       await pause();
     }
   } finally {
