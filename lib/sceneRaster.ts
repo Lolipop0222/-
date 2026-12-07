@@ -38,18 +38,50 @@ function varResolver(): { resolve: (markup: string) => string; done: () => void 
 }
 
 /** 움직임 프레임은 WebP(약 4분의 1 크기 — 32장을 앱에서 위젯으로 넘기는 양을 줄임, 안드로이드가 내용을 보고 읽으므로 파일 이름이 .png여도 됨), 한 장은 PNG */
-async function toPng(svg: string, w: number, h: number, webp = false): Promise<string> {
+/**
+ * 그림(vw×vh 비율)을 w×h 캔버스에 **잘리지 않게** 넣는다 (2026-12-07 사용자: "몇 가지가 잘려" — 그 전엔 위젯 비율에 맞춰
+ * 위아래를 잘라(slice) 날짜 글자·머리글이 위젯 밖으로 나갔다). 남는 띠는 그림 가장자리 한 줄을 늘려 채운다 —
+ * 하늘·땅·물·바탕이 그대로 이어져 보인다.
+ */
+async function toPng(svg: string, w: number, h: number, webp = false, vw = w, vh = h): Promise<string> {
+  const k = Math.min(w / vw, h / vh);
+  const iw = Math.max(1, Math.round(vw * k));
+  const ih = Math.max(1, Math.round(vh * k));
+  const dx = Math.floor((w - iw) / 2);
+  const dy = Math.floor((h - ih) / 2);
   const img = new Image();
   img.decoding = "async";
   await new Promise<void>((ok, fail) => {
     img.onload = () => ok();
     img.onerror = () => fail(new Error("scene image"));
-    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg.replace("<svg ", `<svg width="${iw}" height="${ih}" `));
   });
   const canvas = document.createElement("canvas");
   canvas.width = w;
   canvas.height = h;
-  canvas.getContext("2d")!.drawImage(img, 0, 0, w, h);
+  const ctx = canvas.getContext("2d")!;
+  ctx.drawImage(img, dx, dy, iw, ih);
+  // 남는 띠: 가장자리 몇 줄의 평균 한 줄을 늘려 채움 (한 줄만 쓰면 울타리 기둥 같은 게 걸려 띠가 통째로 그 색이 된다)
+  const edge = (sx: number, sy: number, sw: number, sh: number, tx: number, ty: number, tw: number, th: number) => {
+    if (tw <= 0 || th <= 0) return;
+    const col = sw < sh; // 세로 띠(왼쪽·오른쪽)
+    const tmp = document.createElement("canvas");
+    tmp.width = col ? 1 : sw;
+    tmp.height = col ? sh : 1;
+    const t = tmp.getContext("2d")!;
+    t.imageSmoothingQuality = "high";
+    t.drawImage(canvas, sx, sy, sw, sh, 0, 0, tmp.width, tmp.height);
+    ctx.drawImage(tmp, tx, ty, tw, th);
+  };
+  const S = Math.max(2, Math.round(8 * k)); // 그림 단위 약 8칸
+  if (dx > 0) {
+    edge(dx + 1, dy, S, ih, 0, dy, dx, ih);
+    edge(dx + iw - 1 - S, dy, S, ih, dx + iw, dy, w - dx - iw, ih);
+  }
+  if (dy > 0) {
+    edge(0, dy + 1, w, S, 0, 0, w, dy);
+    edge(0, dy + ih - 1 - S, w, S, 0, dy + ih, w, h - dy - ih);
+  }
   return canvas.toDataURL(webp ? "image/webp" : "image/png", 0.95).replace(/^data:image\/[\w+]+;base64,/, "");
 }
 
@@ -82,8 +114,8 @@ export async function renderSceneFrames(key: string, data: SceneData, frames = S
   try {
     for (let i = 0; i < frames; i++) {
       flushSync(() => root.render(createElement(scene.C, { d: data, t: anim ? i / frames : undefined })));
-      const svg = resolve(host.innerHTML).replace("<svg ", `<svg width="${w}" height="${h}" preserveAspectRatio="xMidYMid slice" `);
-      out.push(await toPng(svg, w, h, anim));
+      const svg = resolve(host.innerHTML);
+      out.push(await toPng(svg, w, h, anim, scene.wide ? 400 : 200, scene.wide ? 190 : 200));
       await pause();
     }
   } finally {

@@ -10,17 +10,27 @@ import { BrightSky, Header, SH, SW, TAU, f, flow, hash, subjColor, svgAttrs, tod
 type P = { d: SceneData; t?: number };
 
 // ───────────────────────── 노을 2. 노을 관람차 ─────────────────────────
-/** 관람차 칸 14개 = 최근 14일 (불 켜진 칸 = 공부한 날, 색 = 그날 가장 많이 한 과목). 테두리 전구가 돌며 반짝인다 */
+/** 한 칸에 오늘 공부할 때마다 칸이 차오르는 시간 (12칸 = 6시간) */
+const FERRIS_CAB_SEC = 30 * 60;
+const FERRIS_CABS = 12;
+
+/**
+ * 관람차 12칸 = 오늘 하루 (2026-12-07 사용자 요청 — 예전엔 14칸 = 최근 14일).
+ * 30분마다 맨 위 칸부터 시계 방향으로 한 칸씩 불이 켜진다(색 = 오늘 공부한 과목 비율), 다음 칸은 채운 만큼 차오른다.
+ * 12칸을 다 채우면(6시간) 테두리 전구가 모두 켜진다.
+ */
 function Ferris({ d, t }: P) {
   const id = useId().replace(/:/g, "");
   const cx = 280;
   const cy = 88;
   const R = 66;
-  const days = d.days;
-  const max = Math.max(3600, ...days.map((x) => x.total));
+  const units = d.todaySec / FERRIS_CAB_SEC;
+  const full = Math.min(FERRIS_CABS, Math.floor(units));
+  const part = full < FERRIS_CABS ? units - full : 0;
+  const done = units >= FERRIS_CABS;
+  const colors = useMemo(() => unitColors(d.todayBy, Math.min(FERRIS_CABS, Math.ceil(units)), subjColor), [d.todayBy, units]);
   const bulbs = 28;
   const chase = Math.floor(flow(t, 1) * bulbs);
-  const lit = days.filter((x) => x.total > 0).length;
   return (
     <svg {...svgAttrs("노을 관람차")}>
       <BrightSky id={id} light="dusk" w={SW} h={SH} sun={{ x: 120, y: 150, r: 16 }} clouds={2} t={t} />
@@ -33,31 +43,31 @@ function Ferris({ d, t }: P) {
       {/* 바퀴 */}
       <circle cx={cx} cy={cy} r={R} fill="none" stroke="var(--dy-dusk-ink)" strokeWidth={2.6} />
       <circle cx={cx} cy={cy} r={R - 10} fill="none" stroke="var(--dy-dusk-ink)" strokeWidth={1} />
-      {days.map((_, i) => {
-        const a = (i / days.length) * TAU - Math.PI / 2;
+      {Array.from({ length: FERRIS_CABS }, (_, i) => {
+        const a = (i / FERRIS_CABS) * TAU - Math.PI / 2;
         return <line key={i} x1={cx} y1={cy} x2={f(cx + R * Math.cos(a))} y2={f(cy + R * Math.sin(a))} stroke="var(--dy-dusk-ink)" strokeWidth={0.9} />;
       })}
       {Array.from({ length: bulbs }, (_, i) => {
         const a = (i / bulbs) * TAU;
-        const on = t === undefined ? i % 2 === 0 : (i - chase + bulbs) % bulbs < 3 || (i - chase + bulbs) % 7 === 0;
-        return <circle key={i} cx={f(cx + R * Math.cos(a))} cy={f(cy + R * Math.sin(a))} r={1.6} fill="var(--nt-glow)" opacity={on ? 1 : 0.3} />;
+        const on = done || (t === undefined ? i % 2 === 0 : (i - chase + bulbs) % bulbs < 3 || (i - chase + bulbs) % 7 === 0);
+        return <circle key={i} cx={f(cx + R * Math.cos(a))} cy={f(cy + R * Math.sin(a))} r={done ? 2 : 1.6} fill="var(--nt-glow)" opacity={on ? 1 : 0.3} />;
       })}
       <circle cx={cx} cy={cy} r={6} fill="var(--dy-dusk-ink)" />
-      {/* 칸: 오늘이 맨 위, 시계 방향으로 지난날 */}
-      {days.map((day, i) => {
-        const j = days.length - 1 - i;
-        const a = -Math.PI / 2 - (j / days.length) * TAU;
+      {/* 칸: 맨 위부터 시계 방향으로 30분마다 하나씩 */}
+      {Array.from({ length: FERRIS_CABS }, (_, i) => {
+        const a = -Math.PI / 2 + (i / FERRIS_CABS) * TAU;
         const x = cx + R * Math.cos(a);
         const y = cy + R * Math.sin(a);
-        const k = topIdx(day.by);
-        const v = day.total / max;
+        const fill = i < full ? 1 : i === full ? part : 0;
+        const c = colors[i] ?? "var(--nt-glow)";
         const sw = wave(t, 1, i * 0.07) * 4;
         return (
           <g key={i} transform={`rotate(${f(sw)} ${f(x)} ${f(y)})`}>
             <line x1={f(x)} y1={f(y)} x2={f(x)} y2={f(y + 5)} stroke="var(--dy-dusk-ink)" strokeWidth={1} />
-            <rect x={f(x - 6)} y={f(y + 4)} width={12} height={11} rx={3} fill="var(--dy-dusk-ink)" />
-            {day.total > 0 && <rect x={f(x - 4)} y={f(y + 6)} width={8} height={5} rx={1.4} fill={k >= 0 ? subjColor(k) : "var(--nt-glow)"} opacity={f(0.55 + v * 0.45)} />}
-            {i === days.length - 1 && <circle cx={f(x)} cy={f(y + 9.5)} r={9} fill="none" stroke="var(--nt-glow)" strokeWidth={1} opacity={f(0.5 + 0.5 * wave(t, 2))} />}
+            <rect x={f(x - 7)} y={f(y + 4)} width={14} height={13} rx={3.4} fill="var(--dy-dusk-ink)" />
+            <rect x={f(x - 5)} y={f(y + 6)} width={10} height={7} rx={1.6} fill="var(--nt-window-off)" opacity={0.8} />
+            {fill > 0 && <rect x={f(x - 5)} y={f(y + 6 + 7 * (1 - fill))} width={10} height={f(7 * fill)} rx={1.6} fill={c} opacity={i < full ? 1 : 0.75} />}
+            {i === full && fill > 0 && <circle cx={f(x)} cy={f(y + 10.5)} r={10} fill="none" stroke="var(--nt-glow)" strokeWidth={1} opacity={f(0.5 + 0.5 * wave(t, 2))} />}
           </g>
         );
       })}
@@ -69,7 +79,13 @@ function Ferris({ d, t }: P) {
         return <circle key={i} cx={f(x)} cy={f(y + 2)} r={1.8} fill={subjColor(i % 6)} opacity={f(0.65 + 0.35 * wave(t, 2, i * 0.09))} />;
       })}
       <rect x={0} y={170} width={SW} height={20} fill="var(--dy-dusk-ink)" />
-      <Header x={20} y={28} title={`불 켜진 칸 ${lit}개`} sub="관람차 14칸 = 최근 14일 · 맨 위가 오늘" running={d.running} />
+      <Header
+        x={20}
+        y={28}
+        title={`오늘 ${clockHm(d.todaySec)} · ${full}칸`}
+        sub={done ? "12칸을 다 채웠어요! (6시간)" : "관람차 12칸 = 오늘 · 한 칸 30분"}
+        running={d.running}
+      />
     </svg>
   );
 }
@@ -254,7 +270,7 @@ function Hanok({ d, t }: P) {
 }
 
 export const DUSK_SCENES: { key: string; title: string; note: string; wide: boolean; path: string; mood: "dusk"; C: ComponentType<P> }[] = [
-  { key: "ferris", title: "노을 관람차", note: "관람차 14칸 = 최근 14일, 공부한 날마다 불이 켜져요 (맨 위가 오늘)", wide: true, path: "/stats", mood: "dusk", C: Ferris },
+  { key: "ferris", title: "노을 관람차", note: "관람차 12칸 = 오늘, 30분마다 맨 위부터 한 칸씩 불이 켜져요 (12칸 = 6시간)", wide: true, path: "/stats", mood: "dusk", C: Ferris },
   { key: "bike", title: "노을 자전거길", note: "강변을 달리는 자전거 — 뒤에 날리는 리본 = 오늘 공부한 과목", wide: true, path: "/timer", mood: "dusk", C: Bike },
   { key: "hanok", title: "한옥 마을 노을", note: "감 = 오늘 20분마다 하나, 처마 밑 초롱 7개 = 최근 7일", wide: true, path: "/stats", mood: "dusk", C: Hanok },
 ];

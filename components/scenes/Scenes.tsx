@@ -19,7 +19,8 @@ const subjColor = (k: number) => SUBJECT_COLOR[RANKED_SUBJECTS[k]];
 export type SceneProps = { d: SceneData; t?: number };
 
 // ───────────────────────── 공부 도시 (강가 야경) ─────────────────────────
-const NICE_MIN = [5, 10, 15, 20, 30, 60, 90, 120, 180, 240];
+/** 창문 하나 = 20분 (2026-12-07 사용자 요청 — 예전엔 가장 많이 한 날에 맞춰 단위가 바뀌었다) */
+const CITY_UNIT_MIN = 20;
 const CW = 400;
 const CH = 190;
 const CGROUND = 146;
@@ -32,11 +33,10 @@ function cityPlan(d: SceneData) {
   const cols = bw >= 14 ? 3 : 2;
   const cell = 6.2;
   const rowsMax = Math.floor((CGROUND - 64) / cell);
-  const max = Math.max(1, ...days.map((x) => x.total));
-  const need = max / 60 / (cols * rowsMax);
-  const unit = NICE_MIN.find((m) => m >= need) ?? Math.ceil(need / 60) * 60;
+  const unit = CITY_UNIT_MIN;
   const blds = days.map((day, i) => {
-    const lit = Math.round(day.total / 60 / unit);
+    // 너무 많으면(창문 칸이 모자라면) 꼭대기까지만 — 3칸 × 13층 ≈ 13시간
+    const lit = Math.min(cols * (rowsMax + 2), Math.round(day.total / 60 / unit));
     const rows = Math.max(2, Math.ceil(lit / cols) + (hash(day.day) > 0.6 ? 1 : 0));
     const h = rows * cell + 5;
     const x = 20 + slot * i + (slot - bw) / 2;
@@ -137,7 +137,7 @@ export function NightCity({ d, t }: SceneProps) {
         );
       })}
       <rect x={0} y={CGROUND} width={CW} height={0.8} fill="var(--nt-building-edge)" />
-      <Header x={22} y={30} title={`오늘 ${clockHm(d.todaySec)}`} sub={`최근 14일 · 창문 하나 = ${plan.unit >= 60 ? `${plan.unit / 60}시간` : `${plan.unit}분`}`} running={d.running} />
+      <Header x={22} y={30} title={`오늘 ${clockHm(d.todaySec)}`} sub={`최근 14일 · 창문 하나 = ${plan.unit}분`} running={d.running} />
     </svg>
   );
 }

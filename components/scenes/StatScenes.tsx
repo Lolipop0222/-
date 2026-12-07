@@ -47,7 +47,7 @@ function Frame({ label, wide, title, sub, children }: { label: string; wide: boo
   const id = useId().replace(/:/g, "");
   const w = wide ? SW : SQ;
   const h = wide ? SH : SQ;
-  const area = wide ? { x: 8, y: 32, width: SW - 16, height: SH - 38 } : { x: 2, y: 37, width: SQ - 4, height: SQ - 39 };
+  const area = wide ? { x: 8, y: 32, width: SW - 16, height: SH - 46 } : { x: 2, y: 37, width: SQ - 4, height: SQ - 45 };
   return (
     <svg {...svgAttrs(label, w, h)} className="stat-scene block h-auto w-full">
       <defs>
