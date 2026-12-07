@@ -210,7 +210,8 @@ export function StudyWave({ recs, from, to, w = W }: { recs: Rec[]; from: number
 
 // ───────────────────────── 공부 행성계 ─────────────────────────
 /** 과목 = 행성. 궤도 위 위치 = 그 과목을 주로 시작한 시각(0시가 위), 크기 = 공부 시간, 위성 = 공부한 날 수 */
-export function SubjectOrbits({ recs, by, total }: { recs: Rec[]; by: BySubject; total: number }) {
+/** compact = 2×2 위젯용(2026-12-07 "행성 내용이 안 보여"): 바깥 궤도까지만 잘라 보이고, 행성·글자를 키우고, 0시·12시 글자는 뺀다 */
+export function SubjectOrbits({ recs, by, total, compact = false }: { recs: Rec[]; by: BySubject; total: number; compact?: boolean }) {
   const id = useId().replace(/:/g, "");
   const H = 300;
   const cx = W / 2;
@@ -229,12 +230,27 @@ export function SubjectOrbits({ recs, by, total }: { recs: Rec[]; by: BySubject;
     const ang = mine.length ? Math.atan2(sx, sy) : (k / 6) * Math.PI * 2;
     const days = new Set(mine.map((r) => r.day)).size;
     const R = 34 + k * 19;
-    const size = by[s] > 0 ? 3 + Math.sqrt(by[s] / max) * 8.5 : 2;
+    const size = (by[s] > 0 ? 3 + Math.sqrt(by[s] / max) * 8.5 : 2) * (compact ? 1.45 : 1);
     const minute = Math.round(((((ang / (Math.PI * 2)) * 1440) % 1440) + 1440) % 1440);
     return { s, k, R, ang, size, days, minute, x: cx + R * Math.sin(ang), y: cy - R * Math.cos(ang), on: by[s] > 0 };
   });
+  // 위젯(compact): 글자는 과목 이름만(자리가 곧 시각), 겹치면 아래로 비켜 놓는다
+  const labelY = new Map<string, number>();
+  if (compact) {
+    const placed: { x: number; y: number }[] = [];
+    for (const p of [...planets].filter((q) => q.on).sort((a, b) => a.y - b.y)) {
+      let y = p.y > cy + 85 ? p.y - p.size - 6 : p.y + p.size + 16;
+      // 다른 글자나 다른 행성과 겹치면 15씩 아래로
+      const hit = (yy: number) =>
+        placed.some((q) => Math.abs(q.x - p.x) < 34 && Math.abs(q.y - yy) < 15) ||
+        planets.some((q) => q.on && q.s !== p.s && Math.abs(q.x - p.x) < q.size + 15 && Math.abs(q.y - (yy - 5)) < q.size + 6);
+      for (let n = 0; n < 6 && hit(y); n++) y += 15;
+      placed.push({ x: p.x, y });
+      labelY.set(p.s, y);
+    }
+  }
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full" role="img" aria-label="공부 행성계">
+    <svg viewBox={compact ? `${cx - 141} ${cy - 141} 282 282` : `0 0 ${W} ${H}`} className="block h-auto w-full" role="img" aria-label="공부 행성계">
       <defs>
         <radialGradient id={`${id}sun`}>
           <stop offset="0" stopColor="var(--brand-gold)" stopOpacity={1} />
@@ -248,12 +264,16 @@ export function SubjectOrbits({ recs, by, total }: { recs: Rec[]; by: BySubject;
         const r1 = h % 6 ? 134 : 132;
         return <path key={h} d={`M${f(cx + r1 * Math.sin(a))} ${f(cy - r1 * Math.cos(a))}L${f(cx + 137 * Math.sin(a))} ${f(cy - 137 * Math.cos(a))}`} stroke="var(--faint)" strokeWidth={h % 6 ? 0.5 : 1} />;
       })}
-      <text x={cx} y={9} textAnchor="middle" fontSize="8" fill="var(--faint)">
-        0시
-      </text>
-      <text x={cx} y={H - 2} textAnchor="middle" fontSize="8" fill="var(--faint)">
-        12시
-      </text>
+      {!compact && (
+        <>
+          <text x={cx} y={9} textAnchor="middle" fontSize="8" fill="var(--faint)">
+            0시
+          </text>
+          <text x={cx} y={H - 2} textAnchor="middle" fontSize="8" fill="var(--faint)">
+            12시
+          </text>
+        </>
+      )}
       {planets.map((p) => (
         <circle key={`o${p.s}`} cx={cx} cy={cy} r={p.R} fill="none" stroke="var(--line)" strokeWidth={0.6} strokeDasharray={p.on ? undefined : "2 3"} />
       ))}
@@ -267,21 +287,23 @@ export function SubjectOrbits({ recs, by, total }: { recs: Rec[]; by: BySubject;
         const y0 = cy - p.R * Math.cos(a0);
         return <path key={`t${p.s}`} d={`M${f(x0)} ${f(y0)}A${p.R} ${p.R} 0 ${large} 1 ${f(p.x)} ${f(p.y)}`} fill="none" stroke={SUBJECT_COLOR[p.s]} strokeWidth={2.2} strokeLinecap="round" opacity={0.35} />;
       })}
-      <circle cx={cx} cy={cy} r={24} fill={`url(#${id}sun)`} />
-      <circle cx={cx} cy={cy} r={11} fill="var(--brand-gold)" />
+      <circle cx={cx} cy={cy} r={compact ? 30 : 24} fill={`url(#${id}sun)`} />
+      <circle cx={cx} cy={cy} r={compact ? 14 : 11} fill="var(--brand-gold)" />
       {planets.map((p) => (
         <g key={p.s}>
           {Array.from({ length: Math.min(12, p.days) }, (_, j) => {
             const a = (j / Math.min(12, p.days)) * Math.PI * 2 + p.k;
-            const rr = p.size + 3.2;
-            return <circle key={j} cx={f(p.x + rr * Math.cos(a))} cy={f(p.y + rr * Math.sin(a))} r={0.9} fill="var(--muted)" />;
+            const rr = p.size + (compact ? 4.5 : 3.2);
+            return <circle key={j} cx={f(p.x + rr * Math.cos(a))} cy={f(p.y + rr * Math.sin(a))} r={compact ? 1.4 : 0.9} fill="var(--muted)" />;
           })}
           <circle cx={f(p.x)} cy={f(p.y)} r={f(p.size)} fill={p.on ? SUBJECT_COLOR[p.s] : "var(--surface-2)"} stroke={p.on ? "none" : "var(--line)"} />
           {p.on && <circle cx={f(p.x - p.size * 0.3)} cy={f(p.y - p.size * 0.3)} r={f(p.size * 0.35)} fill="var(--text)" opacity={0.25} />}
-          <text x={f(p.x)} y={f(p.y + p.size + 10.5)} textAnchor="middle" fontSize="8" fontWeight={700} fill={p.on ? SUBJECT_COLOR[p.s] : "var(--faint)"}>
-            {p.s}
-            {p.on ? ` ${String(Math.floor(p.minute / 60)).padStart(2, "0")}시` : ""}
-          </text>
+          {(!compact || p.on) && (
+            <text x={f(p.x)} y={f(labelY.get(p.s) ?? p.y + p.size + 10.5)} textAnchor="middle" fontSize={compact ? 14 : 8} fontWeight={700} fill={p.on ? SUBJECT_COLOR[p.s] : "var(--faint)"}>
+              {p.s}
+              {p.on && !compact ? ` ${String(Math.floor(p.minute / 60)).padStart(2, "0")}시` : ""}
+            </text>
+          )}
         </g>
       ))}
     </svg>

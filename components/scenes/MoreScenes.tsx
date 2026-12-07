@@ -439,7 +439,8 @@ function SnowVillage({ d, t }: P) {
 /** 최근 7일 = 초 7개. 공부한 만큼 초가 녹아 짧아진다(쉰 날은 불이 꺼진 새 초). 불꽃이 흔들린다 */
 function Candles({ d, t }: P) {
   const id = useId().replace(/:/g, "");
-  const shelf = 150;
+  // 벽에 건 선반 (2026-12-07: 예전엔 탁자 앞판이 그림 아래 끝까지 이어져 위젯에서 잘린 것처럼 보였다)
+  const shelf = 140;
   const days = d.days.slice(-7);
   const max = Math.max(4 * 3600, ...days.map((x) => x.total));
   const lit = days.filter((x) => x.total > 0).length;
@@ -467,8 +468,11 @@ function Candles({ d, t }: P) {
         <rect x={320} y={18} width={56} height={62} rx={28} fill="none" stroke="var(--nt-wood)" strokeWidth={3} />
         <path d="M348 18V80M320 50H376" stroke="var(--nt-wood)" strokeWidth={2} />
       </g>
-      <rect x={10} y={shelf} width={W - 20} height={7} rx={2} fill="var(--nt-wood)" />
-      <rect x={10} y={shelf + 7} width={W - 20} height={H - shelf - 7} fill="var(--nt-wood-2)" />
+      <rect x={18} y={shelf + 2} width={W - 36} height={9} rx={2} fill="var(--nt-ink)" opacity={0.35} />
+      <rect x={14} y={shelf} width={W - 28} height={8} rx={2} fill="var(--nt-wood)" />
+      {[46, W - 46].map((bx) => (
+        <path key={bx} d={`M${bx - 5} ${shelf + 8}h10l-5 9z`} fill="var(--nt-wood-2)" />
+      ))}
       {days.map((day, i) => {
         const x = 52 + i * 46;
         const melt = Math.min(1, day.total / max);
@@ -497,10 +501,10 @@ function Candles({ d, t }: P) {
             ) : (
               <path d={`M${x} ${f(top - 5)}q3 -5 -1 -10`} stroke="var(--nt-muted)" strokeWidth={0.7} fill="none" opacity={0.3} />
             )}
-            <text x={x} y={shelf + 20} textAnchor="middle" fontSize="8" fontWeight={today ? 800 : 500} fill={today ? "var(--nt-text)" : "var(--nt-muted)"}>
+            <text x={x} y={shelf + 23} textAnchor="middle" fontSize="8.5" fontWeight={today ? 800 : 500} fill={today ? "var(--nt-text)" : "var(--nt-muted)"}>
               {day.label}
             </text>
-            <text x={x} y={shelf + 31} textAnchor="middle" fontSize="7.5" fill="var(--nt-muted)" opacity={0.85}>
+            <text x={x} y={shelf + 34} textAnchor="middle" fontSize="7.5" fill="var(--nt-muted)" opacity={0.85}>
               {shortH(day.total)}
             </text>
           </g>

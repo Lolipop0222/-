@@ -47,7 +47,7 @@ function Frame({ label, wide, title, sub, children }: { label: string; wide: boo
   const id = useId().replace(/:/g, "");
   const w = wide ? SW : SQ;
   const h = wide ? SH : SQ;
-  const area = wide ? { x: 8, y: 32, width: SW - 16, height: SH - 46 } : { x: 2, y: 37, width: SQ - 4, height: SQ - 45 };
+  const area = wide ? { x: 8, y: 32, width: SW - 16, height: SH - 46 } : { x: 2, y: 38, width: SQ - 4, height: SQ - 40 };
   return (
     <svg {...svgAttrs(label, w, h)} className="stat-scene block h-auto w-full">
       <defs>
@@ -236,8 +236,8 @@ function Orbits({ d }: P) {
   const by = subjectTotals(recs);
   const total = RANKED_SUBJECTS.reduce((a, s) => a + by[s], 0);
   return (
-    <Frame label="공부 행성계" wide={false} title="공부 행성계" sub="최근 4주 · 행성 크기 = 시간">
-      <SubjectOrbits recs={recs} by={by} total={total} />
+    <Frame label="공부 행성계" wide={false} title="공부 행성계" sub="최근 4주 · 위가 0시 · 크기 = 시간">
+      <SubjectOrbits recs={recs} by={by} total={total} compact />
     </Frame>
   );
 }
