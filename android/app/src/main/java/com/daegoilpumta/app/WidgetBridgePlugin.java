@@ -37,7 +37,8 @@ public class WidgetBridgePlugin extends Plugin {
 
     /**
      * 놓인 밤 풍경 위젯들이 보여 줄 그림 { city: 1, train: 2, …, _v: 3, _px: { city: [가로px, 세로px] } } — 놓인 것만 웹이 그림을 굽는다.
-     * _v 3 = 24장을 200ms마다 넘기는 APK, _px = 그 그림을 띄운 위젯 중 가장 큰 실제 화소 크기(가로 놓기 기준) — 웹이 이 크기에 맞춰 선명하게 굽는다.
+     * _v 3 = 24장을 200ms마다 넘기는 APK, _px = 그 그림을 띄운 위젯 중 가장 큰 실제 화소 크기 — 웹이 이 크기에 맞춰 선명하게 굽는다.
+     * _v 4 (2026-12-07) = _px가 지금 화면 방향의 크기이고 세 번째 값 1이면 런처가 알려 준 정확한 크기(WidgetKit.realDp), _dbg = 사람이 읽는 크기 글자.
      */
     @PluginMethod
     public void installed(PluginCall call) {
@@ -45,29 +46,31 @@ public class WidgetBridgePlugin extends Plugin {
         AppWidgetManager manager = AppWidgetManager.getInstance(ctx);
         JSObject out = new JSObject();
         JSObject px = new JSObject();
+        JSObject dbg = new JSObject();
         float dens = ctx.getResources().getDisplayMetrics().density;
         for (SceneWidget w : SceneWidget.all()) {
             for (int id : manager.getAppWidgetIds(new ComponentName(ctx, w.getClass()))) {
                 String k = w.sceneFor(ctx, id);
                 out.put(k, out.optInt(k, 0) + 1);
-                android.os.Bundle o = manager.getAppWidgetOptions(id);
-                int wd = o != null ? Math.max(o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0), o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)) : 0;
-                int hd = o != null ? o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0) : 0;
-                if (wd > 0 && hd > 0) {
-                    int pw = Math.round(wd * dens);
-                    int ph = Math.round(hd * dens);
+                float[] r = WidgetKit.realDp(ctx, manager.getAppWidgetOptions(id));
+                if (r != null) {
+                    int pw = Math.round(r[0] * dens);
+                    int ph = Math.round(r[1] * dens);
                     org.json.JSONArray prev = px.optJSONArray(k);
                     if (prev == null || prev.optInt(0) * prev.optInt(1) < pw * ph) {
                         JSArray a = new JSArray();
                         a.put(pw);
                         a.put(ph);
+                        a.put(r[2] > 0 ? 1 : 0); // 1 = 런처가 알려 준 실제 크기(Android 12+), 0 = 짐작
                         px.put(k, a);
+                        dbg.put(k, Math.round(r[0]) + "×" + Math.round(r[1]) + "dp" + (r[2] > 0 ? "" : " (짐작)"));
                     }
                 }
             }
         }
-        out.put("_v", 3);
+        out.put("_v", 4);
         out.put("_px", px);
+        out.put("_dbg", dbg);
         call.resolve(out);
     }
 

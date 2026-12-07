@@ -10,6 +10,7 @@ import { sampleSceneData, sceneData, type SceneData } from "@/lib/scenes";
 import { dailySeries, dayNoStart, kstDayNo, streaks, toRecords } from "@/lib/stats";
 import { loadSessionsSince, type StudySession } from "@/lib/study";
 import { koreanError } from "@/lib/supabase";
+import { installedScenes, type InstalledScenes } from "@/lib/widget";
 
 const SOURCES = ["내 기록", "예시"] as const;
 
@@ -23,6 +24,15 @@ export default function SceneReview() {
   const [sessions, setSessions] = useState<StudySession[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [source, setSource] = useState<(typeof SOURCES)[number]>("내 기록");
+  // 안드로이드 앱이면 홈 화면에 놓인 위젯과 그 크기 (잘림을 살펴볼 때 스크린샷으로 받으려고, 2026-12-07)
+  const [widgets, setWidgets] = useState<InstalledScenes | null>(null);
+  useEffect(() => {
+    let alive = true;
+    installedScenes().then((r) => alive && r.keys.length > 0 && setWidgets(r));
+    return () => {
+      alive = false;
+    };
+  }, []);
   useEffect(() => {
     const first = setTimeout(() => setNow(Date.now()), 0);
     const id = setInterval(() => setNow(Date.now()), 5 * 60_000);
@@ -93,6 +103,14 @@ export default function SceneReview() {
             </section>
           );
         })
+      )}
+      {widgets && (
+        <p className="px-1 pt-2 text-[11px] leading-relaxed text-faint">
+          홈 화면 위젯:{" "}
+          {widgets.keys
+            .map((k) => `${ALL_SCENES.find((x) => x.key === k)?.title ?? k} ${widgets.dbg[k] ?? (widgets.px[k] ? `${widgets.px[k][0]}×${widgets.px[k][1]}px` : "크기 모름")}`)
+            .join(" · ")}
+        </p>
       )}
     </div>
   );

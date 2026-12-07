@@ -6,6 +6,9 @@ import android.appwidget.AppWidgetProvider;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.res.Configuration;
+import android.os.Build;
+import android.util.SizeF;
 import android.os.Bundle;
 import android.widget.RemoteViews;
 import java.text.SimpleDateFormat;
@@ -95,11 +98,55 @@ public final class WidgetKit {
         return PendingIntent.getActivity(context, code, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
+    /**
+     * 위젯이 지금 화면 방향에서 실제로 보이는 크기(dp) — { 가로, 세로, 정확하면 1 }. 모르면 null.
+     * Android 12+는 런처가 방향별 실제 크기 목록(OPTION_APPWIDGET_SIZES)을 준다 → 지금 가로 화면이면 가장 넓은 것,
+     * 세로 화면이면 가장 좁은 것. 그 전 안드로이드는 min/max 값으로 짐작(가로 = 최대 너비 × 최소 높이, 세로 = 최소 너비 × 최대 높이).
+     * 2026-12-07 갤럭시 탭에서 짐작한 크기가 실제보다 좁아 그림 위아래가 잘렸다.
+     */
+    @SuppressWarnings("deprecation")
+    public static float[] realDp(Context context, Bundle o) {
+        if (o == null) return null;
+        boolean land = context.getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
+        if (Build.VERSION.SDK_INT >= 31) {
+            java.util.ArrayList<SizeF> sizes = null;
+            try {
+                sizes = Build.VERSION.SDK_INT >= 33
+                    ? o.getParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES, SizeF.class)
+                    : o.getParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES);
+            } catch (RuntimeException e) {
+                sizes = null;
+            }
+            SizeF best = null;
+            if (sizes != null) {
+                for (SizeF s : sizes) {
+                    if (s == null || s.getWidth() <= 0 || s.getHeight() <= 0) continue;
+                    if (best == null) {
+                        best = s;
+                        continue;
+                    }
+                    float a = s.getWidth() / s.getHeight();
+                    float b = best.getWidth() / best.getHeight();
+                    if (land ? a > b : a < b) best = s;
+                }
+            }
+            if (best != null) return new float[] { best.getWidth(), best.getHeight(), 1 };
+        }
+        int minW = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0);
+        int maxW = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0);
+        int minH = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0);
+        int maxH = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
+        int w = land ? (maxW > 0 ? maxW : minW) : (minW > 0 ? minW : maxW);
+        int h = land ? (minH > 0 ? minH : maxH) : (maxH > 0 ? maxH : minH);
+        if (w <= 0 || h <= 0) return null;
+        return new float[] { w, h, 0 };
+    }
+
     /** 위젯 크기(px) — 너비·높이 dp를 화면 밀도로. 너무 크면 줄인다 (위젯 그림 메모리 한도) */
     public static int[] sizePx(Context context, AppWidgetManager manager, int id, int defW, int defH) {
-        Bundle o = manager.getAppWidgetOptions(id);
-        int w = o != null ? o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0) : 0;
-        int h = o != null ? o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0) : 0;
+        float[] r = realDp(context, manager.getAppWidgetOptions(id));
+        int w = r != null ? Math.round(r[0]) : 0;
+        int h = r != null ? Math.round(r[1]) : 0;
         if (w <= 0) w = defW;
         if (h <= 0) h = defH;
         float dens = context.getResources().getDisplayMetrics().density;

@@ -50,9 +50,11 @@ function varResolver(): { resolve: (markup: string) => string; done: () => void 
  * 그래서 비율 [min, max] 어디서 잘려도 남는 가운데 칸 안에 그림을 넣고, 바깥은 가장자리 색으로 채운다.
  */
 const SAFE_ASPECT = { wide: [1.6, 2.7], square: [0.8, 1.25] } as const;
+/** 새 APK(_v 4)가 런처에게서 받은 정확한 크기면 여유는 ±5%만 (그만큼 그림이 크게 보인다) */
+const EXACT_SLACK = 1.05;
 
-async function toPng(svg: string, w: number, h: number, webp = false, vw = w, vh = h): Promise<string> {
-  const [amin, amax] = vw > vh * 1.3 ? SAFE_ASPECT.wide : SAFE_ASPECT.square;
+async function toPng(svg: string, w: number, h: number, webp = false, vw = w, vh = h, exact = false): Promise<string> {
+  const [amin, amax] = exact ? [w / h / EXACT_SLACK, (w / h) * EXACT_SLACK] : vw > vh * 1.3 ? SAFE_ASPECT.wide : SAFE_ASPECT.square;
   const sw = Math.min(w, h * Math.min(amin, w / h)); // 가장 좁은 위젯에서도 보이는 너비
   const sh = Math.min(h, w / Math.max(amax, w / h)); // 가장 넓은 위젯에서도 보이는 높이
   const k = Math.min(sw / vw, sh / vh);
@@ -107,7 +109,7 @@ const ANIM_MAX_PIXELS = 420_000;
  * 한 장 가로 900×428·정사각 500×500, 움직임 가로 576×274·정사각 336×336.
  * 한 장 굽고 쉬어 가며 화면이 버벅이지 않게 한다.
  */
-export async function renderSceneFrames(key: string, data: SceneData, frames = SCENE_FRAMES, px?: [number, number]): Promise<string[]> {
+export async function renderSceneFrames(key: string, data: SceneData, frames = SCENE_FRAMES, px?: [number, number, number?]): Promise<string[]> {
   const scene = sceneByKey(key);
   if (!scene) return [];
   if (scene.still) frames = 1; // 통계 그림은 움직임이 없다 — 선명한 PNG 한 장
@@ -126,7 +128,7 @@ export async function renderSceneFrames(key: string, data: SceneData, frames = S
     for (let i = 0; i < frames; i++) {
       flushSync(() => root.render(createElement(scene.C, { d: data, t: anim ? i / frames : undefined })));
       const svg = resolve(host.innerHTML);
-      out.push(await toPng(svg, w, h, anim, scene.wide ? 400 : 200, scene.wide ? 190 : 200));
+      out.push(await toPng(svg, w, h, anim, scene.wide ? 400 : 200, scene.wide ? 190 : 200, px?.[2] === 1));
       await pause();
     }
   } finally {
