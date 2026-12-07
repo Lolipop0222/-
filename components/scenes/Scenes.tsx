@@ -12,7 +12,7 @@
 import { useId, useMemo } from "react";
 import { clockHm, type SceneData } from "@/lib/scenes";
 import { RANKED_SUBJECTS, SUBJECT_COLOR } from "@/lib/subjects";
-import { FULL_SEC, PAD, Header, SANS, Sky, TAU, f, flow, fullness, hash, outline, shortH, todayLevel, topIdx, wave } from "@/components/scenes/kit";
+import { FULL_SEC, PAD, PHASE_HOUR, Header, SANS, Sky, TAU, f, flow, fullness, hash, outline, shortH, todayLevel, topIdx, wave } from "@/components/scenes/kit";
 
 const subjColor = (k: number) => SUBJECT_COLOR[RANKED_SUBJECTS[k]];
 /** 모든 장면의 속성: d = 기록, t = 움직임 순간(0~1, 없으면 멈춤 — kit.tsx) */
@@ -525,7 +525,7 @@ export function TodayMoon({ d, t }: SceneProps) {
     ? `M${cx} ${cy - r}A${r} ${r} 0 1 1 ${cx} ${cy + r}A${r} ${r} 0 1 1 ${cx} ${cy - r}Z`
     : `M${cx} ${cy - r}A${r} ${r} 0 0 1 ${cx} ${cy + r}A${f(rx)} ${r} 0 0 ${p < 0.5 ? 0 : 1} ${cx} ${cy - r}Z`;
   return (
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox={`0 0 ${S} ${S}`} className="block h-auto w-full" fontFamily={SANS} role="img" aria-label="오늘의 달">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox={`0 0 ${S} ${S}`} className="block h-auto w-full" fontFamily={SANS} role="img" aria-label="오늘의 달" data-ph="night">
       <defs>
         <radialGradient id={`${id}glow`}>
           <stop offset="0.45" stopColor="var(--nt-moon)" stopOpacity={f(0.1 + 0.4 * p)} />
@@ -539,7 +539,7 @@ export function TodayMoon({ d, t }: SceneProps) {
           <path d={lit} />
         </clipPath>
       </defs>
-      <Sky id={id} hour={d.hour} w={S} h={S} starsTo={140} t={t} />
+      <Sky id={id} hour={PHASE_HOUR.night} w={S} h={S} starsTo={140} t={t} />
       <circle cx={cx} cy={cy} r={f(r * (full ? 2.1 : 1.8) * (1 + 0.04 * wave(t, 1)))} fill={`url(#${id}glow)`} />
       <circle cx={cx} cy={cy} r={r} fill="var(--nt-moon-dark)" stroke="var(--nt-moon)" strokeOpacity={0.25} strokeWidth={0.8} />
       {p > 0.005 && (
@@ -586,6 +586,6 @@ export const SCENES = [
   { key: "desk", title: "공부방 창가", note: "오늘 공부할수록 스탠드가 밝아지고, 오늘 공부한 과목별로 책이 쌓여요", wide: true, path: "/timer", C: StudyDesk },
   { key: "jars", title: "반딧불 병", note: "공부 20분마다 반딧불 한 마리 — 최근 7일을 유리병 7개에 모아요", wide: true, path: "/stats", C: FireflyJars },
   { key: "train", title: "공부 열차", note: "최근 7일이 객차 7량 — 많이 한 날일수록 창문에 불이 많이 켜져요 (아래 띠 = 그날 가장 많이 한 과목)", wide: true, path: "/stats", C: NightTrain },
-  { key: "moon", title: "오늘의 달", note: "오늘 공부한 만큼 달이 차올라요. 12시간을 채우면 보름달", wide: false, path: "/timer", C: TodayMoon },
+  { key: "moon", title: "오늘의 달", note: "오늘 공부한 만큼 달이 차올라요. 12시간을 채우면 보름달", wide: false, path: "/timer", C: TodayMoon, night: true },
 ] as const;
 export type SceneKey = (typeof SCENES)[number]["key"];

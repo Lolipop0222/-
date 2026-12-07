@@ -68,7 +68,7 @@ public class WidgetBridgePlugin extends Plugin {
                 }
             }
         }
-        out.put("_v", 4);
+        out.put("_v", 5); // 5 (2026-12-07) = 풍경을 시간대 네 벌(<key>--night 등)로 받아 지금 시각에 맞는 것을 보여 줌
         out.put("_px", px);
         out.put("_dbg", dbg);
         call.resolve(out);
@@ -104,7 +104,7 @@ public class WidgetBridgePlugin extends Plugin {
                     List<byte[]> pngs = new ArrayList<>();
                     for (int i = 0; i < a.length() && i < 32; i++) pngs.add(Base64.decode(a.getString(i), Base64.DEFAULT));
                     SceneWidget.saveFrames(ctx, k, pngs);
-                    changed.add(k);
+                    changed.add(k.split("--")[0]); // city--day → city
                 }
             }
             if (images != null) {
@@ -114,7 +114,7 @@ public class WidgetBridgePlugin extends Plugin {
                     List<byte[]> one = new ArrayList<>();
                     one.add(Base64.decode(images.getString(k), Base64.DEFAULT));
                     SceneWidget.saveFrames(ctx, k, one);
-                    changed.add(k);
+                    changed.add(k.split("--")[0]);
                 }
             }
         } catch (Exception e) {

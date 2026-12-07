@@ -13,13 +13,15 @@
 import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
-import { FW, SCENE_FRAMES, SH, SQ } from "@/components/scenes/kit";
+import { FW, SCENE_FRAMES, SH, SQ, phaseOf, type Phase } from "@/components/scenes/kit";
 import { sceneByKey } from "@/components/scenes/registry";
 import type { SceneData } from "@/lib/scenes";
 
-function varResolver(): { resolve: (markup: string) => string; done: () => void } {
+/** ph = 시간대 — globals.css의 .night-scene[data-ph] 색(낮 풍경은 밤에 어둡게, 밤 풍경은 낮에 밝게)으로 바꾼다 */
+function varResolver(ph: Phase): { resolve: (markup: string) => string; done: () => void } {
   const probe = document.createElement("div");
   probe.className = "night-scene stat-scene"; // 통계 그림(StatScenes)의 --text·--accent 등도 고정 색으로
+  probe.dataset.ph = ph;
   probe.style.display = "none";
   document.body.appendChild(probe);
   const cs = getComputedStyle(probe);
@@ -118,6 +120,7 @@ const ANIM_MAX_PIXELS = 420_000;
  * px(위젯 실제 화소 크기)를 주면 그 비율·크기로(화소 수 상한까지 줄임) — 늘려 보이지 않아 선명하다. 없으면
  * 한 장 가로 900×428·정사각 500×500, 움직임 가로 576×274·정사각 336×336.
  * 한 장 굽고 쉬어 가며 화면이 버벅이지 않게 한다.
+ * 시간대(색)는 data.hour로 정한다 — 늘 밤인 그림(오로라·스노우볼)은 밤.
  */
 export async function renderSceneFrames(key: string, data: SceneData, frames = SCENE_FRAMES, px?: [number, number, number?]): Promise<string[]> {
   const scene = sceneByKey(key);
@@ -137,7 +140,7 @@ export async function renderSceneFrames(key: string, data: SceneData, frames = S
   }
   const host = document.createElement("div");
   const root = createRoot(host);
-  const { resolve, done } = varResolver();
+  const { resolve, done } = varResolver(scene.night ? "night" : phaseOf(data.hour));
   const out: string[] = [];
   try {
     for (let i = 0; i < frames; i++) {

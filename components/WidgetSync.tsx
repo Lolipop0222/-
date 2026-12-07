@@ -36,7 +36,8 @@ function Sync() {
   const dd = useDdays();
   const latest = useRef<() => void>(() => {});
   const daily = useRef<Daily | null>(null);
-  const sceneSig = useRef("");
+  // 구운 그림마다(key, 시간대) 마지막 내용 서명과 시각
+  const baked = useRef(new Map<string, { sig: string; at: number }>());
   const sceneBusy = useRef(false);
   const catalogSent = useRef(false);
   // 인강 커리·강 수가 바뀐 횟수 (lib/lectures가 알림) — 바뀌면 16주 캐시를 버리고 다시 읽는다
@@ -134,25 +135,45 @@ function Sync() {
           const runSubj = running && !running.lecture && running.subject !== "기타" ? running.subject : null;
           const sd = sceneData(days, dayNo, now, runSubj, streaks(days, dayNo).current, recs, lec, runSubj ? study.elapsed : 0);
           const lecSig = lec ? [lec.courses.map((x) => `${x.id}${x.total}${x.base_count}${x.archived}${x.target_date}${x.title}`).join(), lec.logs.map((x) => `${x.day}${x.count}`).join(), lec.sessions.length] : 0;
-          // 공부 중이면 5분 단위로만 다시 굽는다 (움직임 여러 장은 무거워서)
-          const sig = JSON.stringify([keys, version, px, sd.hour, sd.running, Math.round(s.todaySec / (runSubj ? 300 : 60)), sd.days.map((x) => Math.round(x.total / 60)), lecSig]);
-          if (sig !== sceneSig.current) {
+          // 공부 중이면 5분 단위로만 다시 굽는다 (움직임 여러 장은 무거워서).
+          // APK _v 5(2026-12-07, 사용자: "위젯에서 시간에 따라서 바깥 낮과 밤 풍경이 달라지도록")는 풍경을 새벽·낮·노을·밤 네 벌로 받아
+          // 지금 시각에 맞는 것을 스스로 고른다(SceneWidget.phaseNow) → 서명에 시각을 넣지 않는다. 예전 APK는 지금 시각 한 벌.
+          const phased = version >= 5;
+          const dataSig = JSON.stringify([version, sd.running, Math.round(s.todaySec / (runSubj ? 300 : 60)), sd.days.map((x) => Math.round(x.total / 60)), lecSig, phased ? 0 : sd.hour]);
+          const [{ sceneByKey }, { PHASES, PHASE_HOUR, phaseOf }] = await Promise.all([import("@/components/scenes/registry"), import("@/components/scenes/kit")]);
+          const cur = phaseOf(sd.hour);
+          const jobs: { k: string; sk: string; d: typeof sd; sig: string; lazy: boolean }[] = [];
+          for (const k of keys) {
+            const def = sceneByKey(k);
+            const sig = dataSig + JSON.stringify(px[k] ?? null);
+            if (phased && def && !def.still && !def.night) {
+              // 지금 시간대부터
+              for (const p of [cur, ...PHASES.filter((x) => x !== cur)]) jobs.push({ k, sk: `${k}--${p}`, d: { ...sd, hour: PHASE_HOUR[p] }, sig, lazy: p !== cur });
+            } else jobs.push({ k, sk: k, d: sd, sig, lazy: false });
+          }
+          const todo = jobs.filter((j) => {
+            const b = baked.current.get(j.sk);
+            if (b?.sig === j.sig) return false;
+            // 공부 중에는 지금 시간대가 아닌 그림은 30분에 한 번만 (네 벌을 5분마다 굽기엔 무거워서)
+            return !(j.lazy && runSubj && b && now - b.at < 30 * 60_000);
+          });
+          if (todo.length) {
             sceneBusy.current = true;
             try {
               const { renderSceneFrames } = await import("@/lib/sceneRaster");
               const anim = version >= 2;
-              for (const k of keys) {
+              for (const j of todo) {
                 try {
-                  // v3: 24장(200ms), v2: 32장(150ms) — 둘 다 한 바퀴 4.8초. 위젯 실제 크기에 맞춰 굽는다(v3만 알려 줌)
-                  const frames = await renderSceneFrames(k, sd, !anim ? 1 : version >= 3 ? 24 : 32, px[k]);
+                  // v3 이상: 24장(200ms), v2: 32장(150ms) — 둘 다 한 바퀴 4.8초. 위젯 실제 크기에 맞춰 굽는다(v3부터 알려 줌)
+                  const frames = await renderSceneFrames(j.k, j.d, !anim ? 1 : version >= 3 ? 24 : 32, px[j.k]);
                   if (!frames.length) continue;
                   // 한 그림씩 넘긴다 — 다 굽기 전에도 먼저 끝난 위젯부터 바뀌게
-                  await pushScenes(anim ? { frames: { [k]: frames } } : { images: { [k]: frames[0] } });
+                  await pushScenes(anim ? { frames: { [j.sk]: frames } } : { images: { [j.sk]: frames[0] } });
+                  baked.current.set(j.sk, { sig: j.sig, at: Date.now() });
                 } catch {
                   // 그 그림만 건너뜀
                 }
               }
-              sceneSig.current = sig;
             } finally {
               sceneBusy.current = false;
             }

@@ -62,10 +62,10 @@ function Sprout({ d, t }: P) {
         {bloom > 0 && bloom < 1 && <ellipse cx={100} cy={f(stemTop - 4)} rx={3.4} ry={f(3 + bloom * 4)} fill={k >= 0 ? subjColor(k) : "var(--dy-pink)"} />}
         {bloom >= 1 && <circle cx={100} cy={f(stemTop)} r={3.2} fill="var(--dy-sun)" />}
       </g>
-      <text x={100} y={178} textAnchor="middle" fontSize="14" fontWeight={800} fill="var(--dy-ink)">
+      <text x={100} y={178} textAnchor="middle" fontSize="14" fontWeight={800} fill="var(--dy-text)">
         {leaves > 0 ? `잎 ${leaves}장` : "새싹"}
       </text>
-      <text x={100} y={191} textAnchor="middle" fontSize="8" fill="var(--dy-muted)">
+      <text x={100} y={191} textAnchor="middle" fontSize="8" fill="var(--dy-text-2)">
         {bloom >= 1 ? "오늘 꽃이 피었어요" : `연속 ${d.streak}일 · 오늘 ${Math.round(bloom * 100)}%`}
       </text>
     </svg>

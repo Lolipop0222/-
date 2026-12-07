@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { AppLoader } from "@/components/BrandLoader";
 import { useStudy } from "@/components/StudyProvider";
 import AnimatedScene from "@/components/scenes/AnimatedScene";
+import { PHASE_HOUR, phaseOf, type Phase } from "@/components/scenes/kit";
 import { ALL_SCENES, MOODS, type SceneDef } from "@/components/scenes/registry";
 import { ErrorText, Segmented } from "@/components/ui";
 import { sampleSceneData, sceneData, type LecturePack, type SceneData } from "@/lib/scenes";
@@ -14,6 +15,9 @@ import { koreanError } from "@/lib/supabase";
 import { installedScenes, type InstalledScenes } from "@/lib/widget";
 
 const SOURCES = ["내 기록", "예시"] as const;
+/** 시간대 미리 보기 (2026-12-07, 위젯이 시각에 따라 낮·밤 풍경을 바꾸므로) */
+const TIMES = ["지금", "새벽", "낮", "노을", "밤"] as const;
+const TIME_PHASE: Record<(typeof TIMES)[number], Phase | null> = { 지금: null, 새벽: "dawn", 낮: "day", 노을: "dusk", 밤: "night" };
 
 /**
  * 풍경 모음 (/stats/scenes, 2026-12-06). 처음 5장 + 후보 중 사용자가 고른 것, 새벽·낮·노을·밤으로 묶어 번호를 붙인다
@@ -26,6 +30,7 @@ export default function SceneReview() {
   const [lec, setLec] = useState<LecturePack | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [source, setSource] = useState<(typeof SOURCES)[number]>("내 기록");
+  const [time, setTime] = useState<(typeof TIMES)[number]>("지금");
   // 안드로이드 앱이면 홈 화면에 놓인 위젯과 그 크기 (잘림을 살펴볼 때 스크린샷으로 받으려고, 2026-12-07)
   const [widgets, setWidgets] = useState<InstalledScenes | null>(null);
   useEffect(() => {
@@ -70,7 +75,9 @@ export default function SceneReview() {
     const days = dailySeries(recs, today - 111, today);
     return sceneData(days, today, now, running, streaks(days, today).current, recs, lec, runSec);
   }, [sessions, now, today, running, lec, runSec]);
-  const data = source === "예시" && now !== null ? sampleSceneData(now) : mine;
+  const base = source === "예시" && now !== null ? sampleSceneData(now) : mine;
+  const tp = TIME_PHASE[time];
+  const data = base && tp ? { ...base, hour: PHASE_HOUR[tp] } : base;
 
   let no = 0;
   const num = new Map<string, number>();
@@ -79,9 +86,10 @@ export default function SceneReview() {
   return (
     <div className="space-y-4">
       <p className="text-[13px] leading-relaxed text-muted">
-        내 공부로 그린 풍경과 통계 그래프 {ALL_SCENES.length}장이에요. 안드로이드 앱에서는 홈 화면 위젯을 길게 눌러 「설정」에서 어떤 그림을 띄울지 골라요.
+        내 공부로 그린 풍경과 통계 그래프 {ALL_SCENES.length}장이에요. 안드로이드 앱에서는 홈 화면 위젯을 길게 눌러 「설정」에서 어떤 그림을 띄울지 골라요. 위젯 풍경은 시각에 따라 새벽·낮·노을·밤으로 바뀌어요.
       </p>
       <Segmented items={SOURCES} value={source} onChange={setSource} />
+      <Segmented items={TIMES} value={time} onChange={setTime} />
       {error && source === "내 기록" && <ErrorText>{error}</ErrorText>}
       {!data ? (
         !error && <AppLoader label="풍경 그리는 중…" />
@@ -127,7 +135,7 @@ export default function SceneReview() {
 
 function Item({ s, n, d }: { s: SceneDef; n: number; d: SceneData }) {
   return (
-    <figure className="night-scene">
+    <figure className="night-scene" data-ph={phaseOf(d.hour)}>
       <div className="overflow-hidden rounded-[22px] border border-line">
         {s.still ? <s.C d={d} /> : <AnimatedScene C={s.C} d={d} />}
       </div>

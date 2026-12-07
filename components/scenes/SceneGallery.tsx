@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useStudy } from "@/components/StudyProvider";
 import { SCENES } from "@/components/scenes/Scenes";
 import AnimatedScene from "@/components/scenes/AnimatedScene";
+import { phaseOf } from "@/components/scenes/kit";
 import { MORE } from "@/components/scenes/registry";
 import { sceneData } from "@/lib/scenes";
 import { dailySeries, streaks, toRecords } from "@/lib/stats";
@@ -46,7 +47,7 @@ export default function SceneGallery({ sessions, today }: { sessions: StudySessi
         <p className="mt-0.5 text-[12px] text-muted">내 공부가 만든 밤 풍경 — 공부할수록 불이 켜져요</p>
       </div>
       {wide.map((s) => (
-        <figure key={s.key} className="night-scene">
+        <figure key={s.key} className="night-scene" data-ph={phaseOf(data.hour)}>
           <div className="overflow-hidden rounded-[22px] border border-line">
             <AnimatedScene C={s.C} d={data} />
           </div>
@@ -56,7 +57,7 @@ export default function SceneGallery({ sessions, today }: { sessions: StudySessi
         </figure>
       ))}
       <div className="grid grid-cols-2 gap-3">
-        <figure className="night-scene">
+        <figure className="night-scene" data-ph={phaseOf(data.hour)}>
           <div className="overflow-hidden rounded-[22px] border border-line">
             <AnimatedScene C={moon.C} d={data} />
           </div>

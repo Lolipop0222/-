@@ -36,6 +36,9 @@ export const flow = (t: number | undefined, k = 1, phase = 0) => {
 
 export type Phase = "night" | "dawn" | "day" | "dusk";
 export const phaseOf = (h: number): Phase => (h >= 4 && h < 7 ? "dawn" : h >= 7 && h < 17 ? "day" : h >= 17 && h < 20 ? "dusk" : "night");
+/** 시간대마다 대표 시각 — 위젯 그림을 시간대마다 구울 때 이 시각으로 그린다 (안드로이드 SceneWidget.phaseNow와 경계 4·7·17·20시를 같게) */
+export const PHASE_HOUR: Record<Phase, number> = { night: 23, dawn: 5, day: 12, dusk: 18 };
+export const PHASES: Phase[] = ["night", "dawn", "day", "dusk"];
 
 /** 하늘 그라데이션 + 별(반짝임) + 달 (모든 장면 공통) */
 export function Sky({ id, hour, w, h, moon, starsTo, t }: { id: string; hour: number; w: number; h: number; moon?: { x: number; y: number; r: number }; starsTo: number; t?: number }) {
@@ -81,23 +84,23 @@ export function Sky({ id, hour, w, h, moon, starsTo, t }: { id: string; hour: nu
 export const outline = { stroke: "var(--nt-ink)", strokeWidth: 3, strokeLinejoin: "round" as const, paintOrder: "stroke" as const, strokeOpacity: 0.55 };
 
 /** 밝은 하늘 위 글자 — 짙은 글자에 흰 테두리 */
-export const outlineDay = { stroke: "var(--dy-outline)", strokeWidth: 3, strokeLinejoin: "round" as const, paintOrder: "stroke" as const, strokeOpacity: 0.8 };
+export const outlineDay = { stroke: "var(--dy-text-line)", strokeWidth: 3, strokeLinejoin: "round" as const, paintOrder: "stroke" as const, strokeOpacity: 0.8 };
 
 export function Header({ x, y, title, sub, running, anchor, tone }: { x: number; y: number; title: string; sub: string; running?: string | null; anchor?: "end"; tone?: "day" }) {
   const day = tone === "day";
   const o = day ? outlineDay : outline;
   return (
     <g textAnchor={anchor}>
-      <text x={x} y={y} fontSize="15" fontWeight={800} fill={day ? "var(--dy-ink)" : "var(--nt-text)"} {...o}>
+      <text x={x} y={y} fontSize="15" fontWeight={800} fill={day ? "var(--dy-text)" : "var(--nt-text)"} {...o}>
         {title}
       </text>
-      <text x={x} y={y + 14} fontSize="8.5" fill={day ? "var(--dy-muted)" : "var(--nt-muted)"} {...o} strokeWidth={2.4}>
+      <text x={x} y={y + 14} fontSize="8.5" fill={day ? "var(--dy-text-2)" : "var(--nt-muted)"} {...o} strokeWidth={2.4}>
         {sub}
       </text>
       {running && (
         <g>
           <circle cx={anchor === "end" ? x - 3 : x + 3} cy={y + 25} r={2.6} fill="var(--s-eng)" />
-          <text x={anchor === "end" ? x - 9 : x + 9} y={y + 28} fontSize="8.5" fontWeight={700} fill={day ? "var(--dy-ink)" : "var(--nt-glow)"} {...o} strokeWidth={2.4}>
+          <text x={anchor === "end" ? x - 9 : x + 9} y={y + 28} fontSize="8.5" fontWeight={700} fill={day ? "var(--dy-text)" : "var(--nt-glow)"} {...o} strokeWidth={2.4}>
             {running} 공부 중
           </text>
         </g>
@@ -127,8 +130,12 @@ export function BrightSky({ id, light, w, h, sun, clouds = 3, t }: { id: string;
         </radialGradient>
       </defs>
       <rect x={-PAD} y={0} width={w + 2 * PAD} height={h} fill={`url(#${id}bsky)`} />
-      {light === "dawn" &&
-        Array.from({ length: 10 }, (_, i) => <circle key={i} cx={f(10 - PAD + hash(i * 3.1) * (w + 2 * PAD - 20))} cy={f(4 + hash(i * 7.3) * 34)} r={0.7} fill="var(--nt-star)" opacity={f(0.35 + 0.3 * wave(t, 1, hash(i)))} />)}
+      {/* 별 — 시간대 토큰 --dy-star-op(밤 1·새벽 0.55·노을 0.2·낮 0, globals.css data-ph)만큼 보인다 */}
+      <g style={{ opacity: "var(--dy-star-op)" }}>
+        {Array.from({ length: 22 }, (_, i) => (
+          <circle key={i} cx={f(10 - PAD + hash(i * 3.1) * (w + 2 * PAD - 20))} cy={f(4 + hash(i * 7.3) * Math.min(70, h * 0.45))} r={f(0.5 + hash(i * 1.9) * 0.7)} fill="var(--nt-star)" opacity={f(0.45 + 0.35 * wave(t, 1, hash(i)))} />
+        ))}
+      </g>
       {sun && (
         <g>
           <circle cx={sun.x} cy={sun.y} r={f(sun.r * (3.2 + 0.15 * wave(t, 1)))} fill={`url(#${id}bsun)`} />

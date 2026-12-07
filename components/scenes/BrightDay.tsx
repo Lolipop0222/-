@@ -59,7 +59,7 @@ function Sunflowers({ d, t }: P) {
               <circle cx={f(x + sway)} cy={f(top)} r={2.4} fill="var(--dy-grass-2)" />
             )}
             {i % 2 === 1 && (
-              <text x={x} y={186} textAnchor="middle" fontSize="7" fill="var(--dy-ink)" opacity={0.7}>
+              <text x={x} y={186} textAnchor="middle" fontSize="7" fill="var(--dy-text)" opacity={0.7}>
                 {day.label}
               </text>
             )}
@@ -129,10 +129,10 @@ function Garden({ d, t }: P) {
             })}
             {plants === 0 && <path d={`M${x0 + 28} ${ground - 1}q-3 -4 -6 -3q2 3 6 3Zm0 0q3 -5 6 -4q-2 4 -6 4Z`} fill="var(--dy-grass-2)" />}
             <rect x={x0 + 18} y={174} width={20} height={11} rx={2} fill="var(--dy-cream)" />
-            <text x={x0 + 28} y={182.5} textAnchor="middle" fontSize="7.5" fontWeight={700} fill="var(--dy-ink)">
+            <text x={x0 + 28} y={182.5} textAnchor="middle" fontSize="7.5" fontWeight={700} fill="var(--dy-text)">
               {s}
             </text>
-            <text x={x0 + 50} y={183} textAnchor="middle" fontSize="6.5" fill="var(--dy-ink)" opacity={0.7}>
+            <text x={x0 + 50} y={183} textAnchor="middle" fontSize="6.5" fill="var(--dy-text)" opacity={0.7}>
               {shortH(d.todayBy[k])}
             </text>
           </g>
@@ -299,7 +299,7 @@ function Kites({ d, t }: P) {
               <path d="M0 -12L9 0L0 0Z" fill="var(--dy-cloud)" opacity={0.25} />
             </g>
             {flying && (
-              <text x={f(kx)} y={f(ky - 15)} textAnchor="middle" fontSize="7.5" fontWeight={700} fill="var(--dy-ink)" stroke="var(--dy-outline)" strokeWidth={2.4} strokeOpacity={0.8} paintOrder="stroke">
+              <text x={f(kx)} y={f(ky - 15)} textAnchor="middle" fontSize="7.5" fontWeight={700} fill="var(--dy-text)" stroke="var(--dy-text-line)" strokeWidth={2.4} strokeOpacity={0.8} paintOrder="stroke">
                 {SHORT[k]} {shortH(d.todayBy[k])}
               </text>
             )}
@@ -366,7 +366,7 @@ function Rainbow({ d, t }: P) {
         {RANKED_SUBJECTS.map((s, k) => (
           <g key={s} transform={`translate(0 ${k * 11})`}>
             <rect x={0} y={-6} width={7} height={7} rx={2} fill={subjColor(k)} />
-            <text x={11} y={0} fontSize="7.5" fill="var(--dy-ink)" stroke="var(--dy-outline)" strokeWidth={2.2} strokeOpacity={0.8} paintOrder="stroke">
+            <text x={11} y={0} fontSize="7.5" fill="var(--dy-text)" stroke="var(--dy-text-line)" strokeWidth={2.2} strokeOpacity={0.8} paintOrder="stroke">
               {s} {shortH(d.todayBy[k]) || "-"}
             </text>
           </g>
@@ -636,7 +636,7 @@ function Cake({ d, t }: P) {
       <rect x={0} y={166} width={SQ} height={34} fill="var(--dy-wood)" />
       <ellipse cx={cx} cy={base + 4} rx={66} ry={7} fill="var(--dy-cream)" />
       {layers.length === 0 ? (
-        <text x={cx} y={142} textAnchor="middle" fontSize="9" fill="var(--dy-muted)">
+        <text x={cx} y={142} textAnchor="middle" fontSize="9" fill="var(--dy-text-2)">
           오늘 첫 층을 쌓아 봐요
         </text>
       ) : (
@@ -733,10 +733,10 @@ function Snowman({ d, t }: P) {
         const x = hash(i * 7.1) * 200 + wave(t, 2, hash(i)) * 5;
         return <circle key={i} cx={f(x)} cy={f(-4 + u * 200)} r={f(1 + hash(i * 1.9) * 1.4)} fill="var(--dy-cloud)" opacity={0.95} />;
       })}
-      <text x={10} y={24} fontSize="14" fontWeight={800} fill="var(--dy-ink)" stroke="var(--dy-outline)" strokeWidth={3} strokeOpacity={0.8} paintOrder="stroke">
+      <text x={10} y={24} fontSize="14" fontWeight={800} fill="var(--dy-text)" stroke="var(--dy-text-line)" strokeWidth={3} strokeOpacity={0.8} paintOrder="stroke">
         눈사람 {Math.round(lv * 100)}%
       </text>
-      <text x={10} y={37} fontSize="8" fill="var(--dy-muted)" stroke="var(--dy-outline)" strokeWidth={2.4} strokeOpacity={0.8} paintOrder="stroke">
+      <text x={10} y={37} fontSize="8" fill="var(--dy-text-2)" stroke="var(--dy-text-line)" strokeWidth={2.4} strokeOpacity={0.8} paintOrder="stroke">
         오늘 {clockHm(d.todaySec)} · 12시간이면 완성
       </text>
     </svg>

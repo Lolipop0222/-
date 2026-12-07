@@ -1,6 +1,9 @@
 package com.daegoilpumta.app;
 
+import android.app.AlarmManager;
+import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -13,7 +16,9 @@ import android.widget.RemoteViews;
 import androidx.core.content.FileProvider;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.util.Calendar;
 import java.util.List;
+import java.util.TimeZone;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -29,6 +34,11 @@ import org.json.JSONObject;
  *
  * 그림 고르기 (사용자: "위젯은 내가 설정한 통계가 보이도록"): 위젯마다 scene_for_<id>에 고른 그림 key를 저장한다
  *   (SceneConfigActivity — 위젯을 길게 눌러 「설정」). 고르지 않았으면 그 위젯 종류의 기본 그림(key()).
+ *
+ * 시간대 (2026-12-07, 사용자: "위젯에서 시간에 따라서 바깥 낮과 밤 풍경이 달라지도록"):
+ *   웹이 풍경을 새벽·낮·노을·밤 네 벌로 구워 <key>--dawn 같은 이름으로 넘긴다(installed()의 _v 5). 그리면서 지금 한국 시각의
+ *   시간대(phaseNow — 웹 kit.tsx phaseOf와 같은 경계 4·7·17·20시)를 골라 보여 주고, 다음 경계에 다시 그리도록 알람을 건다
+ *   (앱을 안 열어도 바뀜). 그 시간대 그림이 없으면(통계 그림·늘 밤인 그림·예전 웹) <key> 한 벌을 쓴다.
  */
 public abstract class SceneWidget extends WidgetKit.ArtWidget {
 
@@ -81,7 +91,52 @@ public abstract class SceneWidget extends WidgetKit.ArtWidget {
     }
 
     static boolean has(Context context, String key) {
-        return prefs(context).getInt("scene_n_" + key, 0) > 0 || legacyFile(context, key).exists();
+        return prefs(context).getInt("scene_n_" + folderKey(context, key), 0) > 0 || legacyFile(context, key).exists();
+    }
+
+    static final String[] PHASES = { "night", "dawn", "day", "dusk" };
+
+    /** 지금 한국 시각의 시간대 — 새벽 4~7시, 낮 7~17시, 노을 17~20시, 나머지 밤 */
+    static String phaseNow() {
+        int h = Calendar.getInstance(TimeZone.getTimeZone("Asia/Seoul")).get(Calendar.HOUR_OF_DAY);
+        return h >= 4 && h < 7 ? "dawn" : h >= 7 && h < 17 ? "day" : h >= 17 && h < 20 ? "dusk" : "night";
+    }
+
+    /** 이 그림의 저장 이름 — 지금 시간대 것이 있으면 그것, 없으면 한 벌짜리, 그것도 없으면 아무 시간대나 */
+    static String folderKey(Context context, String key) {
+        SharedPreferences p = prefs(context);
+        String now = key + "--" + phaseNow();
+        if (p.getInt("scene_n_" + now, 0) > 0) return now;
+        if (p.getInt("scene_n_" + key, 0) > 0) return key;
+        for (String ph : PHASES) if (p.getInt("scene_n_" + key + "--" + ph, 0) > 0) return key + "--" + ph;
+        return key;
+    }
+
+    /** 다음 시간대 경계(한국 4·7·17·20시)에 밤 풍경 위젯들을 다시 그린다 — 대략 맞으면 되니 정확한 알람이 아닌 set() */
+    static void scheduleNext(Context context) {
+        try {
+            Calendar c = Calendar.getInstance(TimeZone.getTimeZone("Asia/Seoul"));
+            int h = c.get(Calendar.HOUR_OF_DAY);
+            int next = h < 4 ? 4 : h < 7 ? 7 : h < 17 ? 17 : h < 20 ? 20 : 28;
+            c.set(Calendar.HOUR_OF_DAY, 0);
+            c.set(Calendar.MINUTE, 0);
+            c.set(Calendar.SECOND, 5);
+            c.set(Calendar.MILLISECOND, 0);
+            c.add(Calendar.HOUR_OF_DAY, next);
+            AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+            if (am == null) return;
+            AppWidgetManager manager = AppWidgetManager.getInstance(context);
+            SceneWidget[] ws = all();
+            for (int i = 0; i < ws.length; i++) {
+                ComponentName cn = new ComponentName(context, ws[i].getClass());
+                int[] ids = manager.getAppWidgetIds(cn);
+                if (ids == null || ids.length == 0) continue;
+                Intent it = new Intent(AppWidgetManager.ACTION_APPWIDGET_UPDATE).setComponent(cn).putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids);
+                PendingIntent pi = PendingIntent.getBroadcast(context, 7700 + i, it, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+                am.set(AlarmManager.RTC, c.getTimeInMillis(), pi);
+            }
+        } catch (Exception ignored) {
+        }
     }
 
     /** 웹이 넘긴 PNG들 저장 — 임시 폴더에 다 쓴 뒤 바꿔치기(위젯이 반쯤 쓴 그림을 읽지 않게) */
@@ -161,15 +216,17 @@ public abstract class SceneWidget extends WidgetKit.ArtWidget {
         RemoteViews v = new RemoteViews(context.getPackageName(), R.layout.widget_scene);
         // 위젯마다 고른 그림이 달라 열 화면도 다를 수 있다 → 요청 코드를 위젯마다 다르게
         v.setOnClickPendingIntent(R.id.widget_root, WidgetKit.open(context, pathOf(context, k, path()), code() * 10000 + (id % 10000)));
-        int n = prefs(context).getInt("scene_n_" + k, 0);
-        long ver = prefs(context).getLong("scene_ver_" + k, 0);
+        scheduleNext(context);
+        String fk = folderKey(context, k); // 지금 시간대 그림
+        int n = prefs(context).getInt("scene_n_" + fk, 0);
+        long ver = prefs(context).getLong("scene_ver_" + fk, 0);
         v.removeAllViews(R.id.scene_flip);
         boolean shown = false;
         if (n > 0) {
             try {
                 String auth = context.getPackageName() + ".fileprovider";
                 for (int i = 0; i < n; i++) {
-                    File f = new File(dir(context, k), "f" + i + ".png");
+                    File f = new File(dir(context, fk), "f" + i + ".png");
                     // ?v= 를 붙여 주소가 바뀌어야 런처가 예전 그림을 다시 쓰지 않는다 (FileProvider는 ? 뒤를 무시)
                     Uri uri = FileProvider.getUriForFile(context, auth, f).buildUpon().appendQueryParameter("v", Long.toString(ver)).build();
                     grant(context, uri);
@@ -184,7 +241,7 @@ public abstract class SceneWidget extends WidgetKit.ArtWidget {
         }
         if (!shown) {
             // 예전 APK가 저장한 한 장, 또는 주소로 못 넘길 때: 첫 장을 비트맵으로
-            File f = n > 0 ? new File(dir(context, k), "f0.png") : legacyFile(context, k);
+            File f = n > 0 ? new File(dir(context, fk), "f0.png") : legacyFile(context, k);
             Bitmap bmp = f.exists() ? BitmapFactory.decodeFile(f.getAbsolutePath()) : null;
             if (bmp != null) {
                 RemoteViews frame = new RemoteViews(context.getPackageName(), R.layout.widget_scene_frame);
