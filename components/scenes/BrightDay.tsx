@@ -6,7 +6,7 @@
 import { useId, useMemo, type ComponentType } from "react";
 import { clockHm, type SceneData } from "@/lib/scenes";
 import { RANKED_SUBJECTS } from "@/lib/subjects";
-import { PAD, BrightSky, Cloud, Header, SH, SQ, SW, TAU, f, flow, fullness, hash, shortH, subjColor, svgAttrs, todayLevel, todayRatio, topIdx, unitColors, wave } from "@/components/scenes/kit";
+import { FULL_SEC, PAD, BrightSky, Cloud, Header, SH, SQ, SW, TAU, f, flow, fullness, hash, shortH, subjColor, svgAttrs, todayLevel, todayRatio, topIdx, unitColors, wave } from "@/components/scenes/kit";
 
 type P = { d: SceneData; t?: number };
 const SHORT = ["국", "영", "수", "사", "과", "역"];
@@ -90,11 +90,11 @@ function Sunflowers({ d, t }: P) {
 }
 
 // ───────────────────────── 낮 3. 과목 텃밭 ─────────────────────────
-/** 과목마다 밭 한 이랑 — 최근 7일 3시간마다 한 포기씩 자라고(12시간이면 4포기가 다 자람), 열매 색 = 과목. 물뿌리개가 오늘 가장 많이 한 과목에 물을 준다 */
+/** 과목마다 밭 한 이랑 — 오늘 그 과목 3시간마다 한 포기씩 자라고(12시간이면 4포기가 다 자람), 열매 색 = 과목. 물뿌리개가 오늘 가장 많이 한 과목에 물을 준다 */
 function Garden({ d, t }: P) {
   const id = useId().replace(/:/g, "");
   const ground = 158;
-  const hours = d.weekBy.map((s) => s / 3600);
+  const hours = d.todayBy.map((s) => s / 3600);
   const tk = topIdx(d.todayBy);
   return (
     <svg {...svgAttrs("과목 텃밭")}>
@@ -133,7 +133,7 @@ function Garden({ d, t }: P) {
               {s}
             </text>
             <text x={x0 + 50} y={183} textAnchor="middle" fontSize="6.5" fill="var(--dy-ink)" opacity={0.7}>
-              {shortH(d.weekBy[k])}
+              {shortH(d.todayBy[k])}
             </text>
           </g>
         );
@@ -170,7 +170,7 @@ function Garden({ d, t }: P) {
           </g>
         );
       })()}
-      <Header x={20} y={28} title={`이번 주 텃밭 ${shortH(d.weekSec) || "0h"}`} sub="최근 7일 · 3시간마다 한 포기 · 12시간이면 다 자라요" running={d.running} tone="day" />
+      <Header x={20} y={28} title={`오늘 텃밭 ${shortH(d.todaySec) || "0h"}`} sub="오늘 · 과목 3시간마다 한 포기 · 12시간이면 다 자라요" running={d.running} tone="day" />
     </svg>
   );
 }
@@ -253,7 +253,7 @@ function Beach({ d, t }: P) {
 }
 
 // ───────────────────────── 낮 5. 연날리기 ─────────────────────────
-/** 과목마다 연 하나 — 최근 7일 많이 한 과목일수록 높이 난다. 안 한 과목 연은 풀밭에 놓여 있다 */
+/** 과목마다 연 하나 — 오늘 많이 한 과목일수록(12시간이면 하늘 끝) 높이 난다. 안 한 과목 연은 풀밭에 놓여 있다 */
 function Kites({ d, t }: P) {
   const id = useId().replace(/:/g, "");
   const ground = 160;
@@ -274,8 +274,8 @@ function Kites({ d, t }: P) {
       </g>
       {RANKED_SUBJECTS.map((s, k) => {
         const slot = order.indexOf(k);
-        const v = fullness(d.weekBy[k]);
-        const flying = d.weekBy[k] > 0;
+        const v = fullness(d.todayBy[k]);
+        const flying = d.todayBy[k] > 0;
         const hx = slot < 3 ? 176 : 208;
         const hy = ground - 14;
         const kx = flying ? 40 + slot * 64 + wave(t, 1, k * 0.17) * 5 : 60 + slot * 52;
@@ -300,19 +300,19 @@ function Kites({ d, t }: P) {
             </g>
             {flying && (
               <text x={f(kx)} y={f(ky - 15)} textAnchor="middle" fontSize="7.5" fontWeight={700} fill="var(--dy-ink)" stroke="var(--dy-outline)" strokeWidth={2.4} strokeOpacity={0.8} paintOrder="stroke">
-                {SHORT[k]} {shortH(d.weekBy[k])}
+                {SHORT[k]} {shortH(d.todayBy[k])}
               </text>
             )}
           </g>
         );
       })}
-      <Header x={20} y={28} title={`이번 주 ${shortH(d.weekSec) || "0h"}`} sub="최근 7일 · 많이 한 과목 연일수록 높이" running={d.running} tone="day" />
+      <Header x={20} y={28} title={`오늘 ${shortH(d.todaySec) || "0h"}`} sub="오늘 · 많이 한 과목 연일수록 높이" running={d.running} tone="day" />
     </svg>
   );
 }
 
 // ───────────────────────── 낮 6. 비 갠 뒤 무지개 ─────────────────────────
-/** 무지개 띠 6줄 = 과목. 최근 7일 많이 한 과목일수록 띠가 하늘 끝까지 이어진다. 마지막 빗방울과 웅덩이 반짝임 */
+/** 무지개 띠 6줄 = 과목. 오늘 많이 한 과목일수록(12시간이면 끝까지) 띠가 하늘 끝까지 이어진다. 마지막 빗방울과 웅덩이 반짝임 */
 function Rainbow({ d, t }: P) {
   const id = useId().replace(/:/g, "");
   const ground = 158;
@@ -323,7 +323,7 @@ function Rainbow({ d, t }: P) {
       {RANKED_SUBJECTS.map((s, k) => {
         const r = 112 - k * 7;
         const len = Math.PI * r;
-        const v = fullness(d.weekBy[k]);
+        const v = fullness(d.todayBy[k]);
         return (
           <path
             key={s}
@@ -340,7 +340,7 @@ function Rainbow({ d, t }: P) {
       {/* 띠 끝 이름표 */}
       {RANKED_SUBJECTS.map((s, k) => {
         const r = 112 - k * 7;
-        const v = fullness(d.weekBy[k]);
+        const v = fullness(d.todayBy[k]);
         if (v <= 0) return null;
         const a = Math.PI * (1 - v);
         const x = cx + r * Math.cos(a);
@@ -367,25 +367,25 @@ function Rainbow({ d, t }: P) {
           <g key={s} transform={`translate(0 ${k * 11})`}>
             <rect x={0} y={-6} width={7} height={7} rx={2} fill={subjColor(k)} />
             <text x={11} y={0} fontSize="7.5" fill="var(--dy-ink)" stroke="var(--dy-outline)" strokeWidth={2.2} strokeOpacity={0.8} paintOrder="stroke">
-              {s} {shortH(d.weekBy[k]) || "-"}
+              {s} {shortH(d.todayBy[k]) || "-"}
             </text>
           </g>
         ))}
       </g>
-      <Header x={20} y={28} title="비 갠 뒤 무지개" sub="최근 7일 · 많이 한 과목일수록 길게" running={d.running} tone="day" />
+      <Header x={20} y={28} title="비 갠 뒤 무지개" sub="오늘 · 많이 한 과목일수록 길게" running={d.running} tone="day" />
     </svg>
   );
 }
 
 // ───────────────────────── 낮 7. 운동장 계주 ─────────────────────────
-/** 과목마다 레인 하나 — 최근 7일 많이 한 과목일수록 결승선 가까이 달려 있다. 1등 과목에게 깃발 */
+/** 과목마다 레인 하나 — 오늘 많이 한 과목일수록(12시간이면 결승선) 결승선 가까이 달려 있다. 1등 과목에게 깃발 */
 function Track({ d, t }: P) {
   const id = useId().replace(/:/g, "");
   const lane0 = 92;
   const lh = 15;
   const start = 52;
   const finish = 366;
-  const lead = topIdx(d.weekBy);
+  const lead = topIdx(d.todayBy);
   return (
     <svg {...svgAttrs("운동장 계주")}>
       <BrightSky id={id} light="day" w={SW} h={SH} sun={{ x: 372, y: 26, r: 11 }} clouds={2} t={t} />
@@ -415,10 +415,10 @@ function Track({ d, t }: P) {
       ))}
       <line x1={start} x2={start} y1={lane0 - 6} y2={lane0 - 6 + lh * 6} stroke="var(--dy-cloud)" strokeWidth={1.4} />
       {RANKED_SUBJECTS.map((s, k) => {
-        const v = fullness(d.weekBy[k]);
+        const v = fullness(d.todayBy[k]);
         const y = lane0 + k * lh + 6;
         const x = start + 6 + v * (finish - start - 22);
-        const runs = d.weekBy[k] > 0;
+        const runs = d.todayBy[k] > 0;
         const st = runs ? wave(t, 4, k * 0.13) : 0;
         return (
           <g key={s}>
@@ -443,23 +443,23 @@ function Track({ d, t }: P) {
               </g>
             )}
             <text x={finish + 12} y={y - 1} fontSize="6.5" fill="var(--dy-cream)" opacity={0.9}>
-              {shortH(d.weekBy[k])}
+              {shortH(d.todayBy[k])}
             </text>
           </g>
         );
       })}
-      <Header x={20} y={28} title={lead >= 0 ? `이번 주 1등 ${RANKED_SUBJECTS[lead]}` : "출발선에서 대기 중"} sub="최근 7일 · 많이 한 과목이 결승선 가까이" running={d.running} tone="day" />
+      <Header x={20} y={28} title={lead >= 0 ? `오늘 1등 ${RANKED_SUBJECTS[lead]}` : "출발선에서 대기 중"} sub="오늘 · 많이 한 과목이 결승선 가까이" running={d.running} tone="day" />
     </svg>
   );
 }
 
 // ───────────────────────── 낮 8. 과목 열매나무 ─────────────────────────
-/** 최근 7일 2시간마다 열매 하나(42개 = 7일×12시간) (색 = 과목). 오늘 열린 열매는 반짝이고, 가끔 하나가 바구니로 떨어진다 */
+/** 오늘 공부 20분마다 열매 하나(36개 = 12시간, 색 = 과목). 막 열린 열매는 반짝이고, 가끔 하나가 바구니로 떨어진다 */
 function FruitTree({ d, t }: P) {
   const id = useId().replace(/:/g, "");
-  const n = Math.min(42, Math.floor(d.weekSec / 7200));
-  const todayN = Math.min(n, Math.floor(d.todaySec / 7200));
-  const colors = useMemo(() => unitColors(d.weekBy, n, subjColor), [d.weekBy, n]);
+  const n = Math.min(FULL_SEC / 1200, Math.floor(d.todaySec / 1200));
+  const newN = Math.min(n, 3);
+  const colors = useMemo(() => unitColors(d.todayBy, n, subjColor), [d.todayBy, n]);
   const ground = 164;
   const tx = 268;
   const crown = useMemo(
@@ -495,7 +495,7 @@ function FruitTree({ d, t }: P) {
           <circle key={`h${i}`} cx={c.x - c.r * 0.3} cy={c.y - c.r * 0.35} r={c.r * 0.45} fill="var(--dy-grass)" opacity={0.35} />
         ))}
         {fruits.map((fr, i) => {
-          const today = i >= n - todayN;
+          const today = i >= n - newN;
           return (
             <g key={i}>
               {today && <circle cx={f(fr.x)} cy={f(fr.y)} r={7} fill="var(--dy-cloud)" opacity={f(0.3 + 0.25 * wave(t, 2, i * 0.13))} />}
@@ -510,25 +510,25 @@ function FruitTree({ d, t }: P) {
       {n > 0 && drop < 0.7 && <circle cx={tx + 70} cy={f(120 + (drop / 0.7) ** 2 * 40)} r={4.2} fill={colors[n - 1]} />}
       <path d={`M${tx + 56} ${ground - 14}h28l-3 14h-22Z`} fill="var(--dy-wood)" />
       <path d={`M${tx + 56} ${ground - 14}q14 -12 28 0`} stroke="var(--dy-wood-2)" strokeWidth={1.6} fill="none" />
-      {Array.from({ length: Math.min(4, todayN) }, (_, i) => (
+      {Array.from({ length: Math.min(4, Math.floor(n / 9)) }, (_, i) => (
         <circle key={i} cx={tx + 62 + i * 5} cy={ground - 15} r={3.2} fill={colors[n - 1 - i]} />
       ))}
       {n === 0 && (
         <text x={tx} y={74} textAnchor="middle" fontSize="8.5" fill="var(--dy-cloud)">
-          공부 2시간마다 열매가 열려요
+          오늘 공부 20분마다 열매가 열려요
         </text>
       )}
-      <Header x={20} y={28} title={`열매 ${n}개`} sub={`최근 7일 · 2시간마다 한 개${todayN ? ` (오늘 ${todayN}개 반짝)` : ""}`} running={d.running} tone="day" />
+      <Header x={20} y={28} title={`열매 ${n}개`} sub="오늘 · 20분마다 한 개 · 36개면 12시간" running={d.running} tone="day" />
     </svg>
   );
 }
 
 // ───────────────────────── 낮 9. 비 오는 오후 ─────────────────────────
-/** 창밖엔 비, 책상 위엔 이번 주 과목별 책(2시간 = 한 권, 12시간이면 6권). 오늘 공부할수록 스탠드가 따뜻해지고, 코코아 김이 오른다 */
+/** 창밖엔 비, 책상 위엔 오늘 과목별 책(2시간 = 한 권, 그 과목 12시간이면 6권). 오늘 공부할수록 스탠드가 따뜻해지고, 코코아 김이 오른다 */
 function RainyWindow({ d, t }: P) {
   const id = useId().replace(/:/g, "");
   const lv = todayLevel(d);
-  const books = d.weekBy.map((s) => Math.min(6, Math.floor(s / 7200)));
+  const books = d.todayBy.map((s) => Math.min(6, Math.floor(s / 7200)));
   return (
     <svg {...svgAttrs("비 오는 오후")}>
       <defs>
@@ -601,7 +601,7 @@ function RainyWindow({ d, t }: P) {
       {[-1, 0, 1].map((j) => (
         <path key={j} d={`M352 132q${f(j * 10 + wave(t, 1, j * 0.2) * 2)} -12 ${f(j * 14)} -18`} stroke="var(--dy-leaf)" strokeWidth={2.4} fill="none" strokeLinecap="round" />
       ))}
-      <Header x={20} y={28} title={`오늘 ${clockHm(d.todaySec)}`} sub="비 오는 날엔 공부 · 책 = 이번 주 2시간마다" running={d.running} tone="day" />
+      <Header x={20} y={28} title={`오늘 ${clockHm(d.todaySec)}`} sub="비 오는 날엔 공부 · 책 = 오늘 과목 2시간마다" running={d.running} tone="day" />
     </svg>
   );
 }
@@ -745,13 +745,13 @@ function Snowman({ d, t }: P) {
 
 export const DAY_SCENES: { key: string; title: string; note: string; wide: boolean; path: string; mood: "day"; C: ComponentType<P> }[] = [
   { key: "sunflower", title: "해바라기 밭", note: "최근 14일이 해바라기 14송이 — 키 = 그날 공부, 오늘 꽃엔 꿀벌이", wide: true, path: "/stats", mood: "day", C: Sunflowers },
-  { key: "garden", title: "과목 텃밭", note: "과목마다 한 이랑 — 최근 7일 3시간마다 한 포기, 12시간이면 다 자라요", wide: true, path: "/stats", mood: "day", C: Garden },
+  { key: "garden", title: "과목 텃밭", note: "과목마다 한 이랑 — 오늘 그 과목 3시간마다 한 포기, 12시간이면 다 자라요", wide: true, path: "/stats", mood: "day", C: Garden },
   { key: "beach", title: "여름 바다", note: "오늘 공부한 만큼 모래성이 높아지고, 발자국 = 연속 공부한 날", wide: true, path: "/timer", mood: "day", C: Beach },
-  { key: "kites", title: "연날리기", note: "과목마다 연 하나 — 최근 7일 많이 한 과목일수록 높이 날아요", wide: true, path: "/stats", mood: "day", C: Kites },
-  { key: "rainbow", title: "비 갠 뒤 무지개", note: "무지개 6줄 = 과목, 많이 한 과목일수록 띠가 길게 이어져요", wide: true, path: "/stats", mood: "day", C: Rainbow },
-  { key: "track", title: "운동장 계주", note: "과목마다 레인 하나 — 최근 7일 많이 한 과목이 결승선 가까이", wide: true, path: "/stats", mood: "day", C: Track },
-  { key: "fruit", title: "과목 열매나무", note: "최근 7일 2시간마다 열매 하나(색 = 과목), 오늘 열린 건 반짝여요", wide: true, path: "/stats", mood: "day", C: FruitTree },
-  { key: "rainy", title: "비 오는 오후", note: "창밖엔 비, 책상엔 이번 주 과목별 책 — 오늘 공부할수록 스탠드가 따뜻해져요", wide: true, path: "/timer", mood: "day", C: RainyWindow },
+  { key: "kites", title: "연날리기", note: "과목마다 연 하나 — 오늘 많이 한 과목일수록 높이 날아요", wide: true, path: "/stats", mood: "day", C: Kites },
+  { key: "rainbow", title: "비 갠 뒤 무지개", note: "무지개 6줄 = 과목, 오늘 많이 한 과목일수록 띠가 길게 이어져요", wide: true, path: "/stats", mood: "day", C: Rainbow },
+  { key: "track", title: "운동장 계주", note: "과목마다 레인 하나 — 오늘 많이 한 과목이 결승선 가까이", wide: true, path: "/stats", mood: "day", C: Track },
+  { key: "fruit", title: "과목 열매나무", note: "오늘 공부 20분마다 열매 하나(색 = 과목, 12시간이면 36개), 막 열린 건 반짝여요", wide: true, path: "/stats", mood: "day", C: FruitTree },
+  { key: "rainy", title: "비 오는 오후", note: "창밖엔 비, 책상엔 오늘 과목별 책 — 오늘 공부할수록 스탠드가 따뜻해져요", wide: true, path: "/timer", mood: "day", C: RainyWindow },
   { key: "cake", title: "오늘의 케이크", note: "오늘 공부한 과목이 케이크 층이 되고, 촛불 = 연속 공부한 날", wide: false, path: "/timer", mood: "day", C: Cake },
   { key: "snowman", title: "눈사람", note: "오늘 공부한 만큼 눈사람이 커져요 — 12시간을 채우면 3단 완성", wide: false, path: "/timer", mood: "day", C: Snowman },
 ];

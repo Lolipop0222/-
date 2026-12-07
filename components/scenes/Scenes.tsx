@@ -143,18 +143,18 @@ export function NightCity({ d, t }: SceneProps) {
 }
 
 // ───────────────────────── 공부방 창가 ─────────────────────────
-/** 창밖 밤하늘, 오늘 공부할수록 밝아지는 스탠드, 이번 주 과목별로 쌓인 책, 메모지에 오늘 시간 */
+/** 창밖 밤하늘, 오늘 공부할수록 밝아지는 스탠드, 오늘 과목별로 쌓인 책, 메모지에 오늘 시간 */
 export function StudyDesk({ d, t }: SceneProps) {
   const id = useId().replace(/:/g, "");
   const W = 400;
   const H = 190;
   const desk = 142;
   const lv = todayLevel(d);
-  const order = RANKED_SUBJECTS.map((s, k) => ({ s, k, v: d.weekBy[k] })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v);
+  const order = RANKED_SUBJECTS.map((s, k) => ({ s, k, v: d.todayBy[k] })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v);
   const books: ((typeof order)[number] & { h: number; w: number; x: number; y: number })[] = [];
   for (let i = 0, y = desk; i < order.length; i++) {
     const b = order[i];
-    // 책 두께 = 그 과목 이번 주 시간 (12시간이면 가장 두껍게 — 2026-12-07, 예전엔 이번 주 합계에 대한 비율이라 조금만 해도 책 더미가 꽉 찼다)
+    // 책 두께 = 그 과목 오늘 시간 (12시간이면 가장 두껍게 — 2026-12-07, 예전엔 이번 주 합계에 대한 비율이라 조금만 해도 책 더미가 꽉 찼고, 같은 날 사용자 요청으로 이번 주 → 오늘)
     const h = 4 + 9 * fullness(b.v);
     y -= h;
     books.push({ ...b, h, w: 64 + hash(b.k * 7.1) * 18, x: 222 + hash(b.k * 3.7 + i) * 8, y });
@@ -216,7 +216,7 @@ export function StudyDesk({ d, t }: SceneProps) {
           {hh}:{String(mm).padStart(2, "0")}
         </text>
         <text x={209} y={70} fontSize="7.5" fill="var(--nt-note-ink)" opacity={0.75}>
-          이번 주 {clockHm(d.weekSec)}
+          {d.todaySec >= FULL_SEC ? "12시간 달성!" : `12시간까지 ${Math.floor((FULL_SEC - d.todaySec) / 3600)}:${String(Math.floor(((FULL_SEC - d.todaySec) % 3600) / 60)).padStart(2, "0")}`}
         </text>
       </g>
       {/* 따뜻한 방 공기 */}
@@ -245,10 +245,10 @@ export function StudyDesk({ d, t }: SceneProps) {
         <rect x={180} y={126} width={16} height={16} rx={2.5} fill="var(--nt-curtain)" />
         <path d="M196 130a4 4 0 0 1 0 8" fill="none" stroke="var(--nt-curtain)" strokeWidth={2} />
       </g>
-      {/* 이번 주 책 더미 */}
+      {/* 오늘 책 더미 */}
       {books.length === 0 && (
         <text x={250} y={desk - 6} textAnchor="middle" fontSize="8" fill="var(--nt-muted)">
-          이번 주 첫 책을 펼쳐 볼까요
+          오늘 첫 책을 펼쳐 볼까요
         </text>
       )}
       {books.map((b) => (
@@ -284,7 +284,7 @@ export function FireflyJars({ d, t }: SceneProps) {
   const shelf = 150;
   const days = d.days.slice(-7);
   const slot = 364 / Math.max(1, days.length);
-  const total = Math.round(d.weekSec / 1200);
+  const todayN = Math.min(FULL_SEC / 1200, Math.floor(d.todaySec / 1200));
   const pines = Array.from({ length: 30 }, (_, i) => ({ x: i * 14 - 6 + hash(i * 1.9) * 8, h: 26 + hash(i * 6.7) * 40 }));
   const fly = (x: number, y: number, k: string, bright = 1) => (
     <g key={k}>
@@ -353,7 +353,7 @@ export function FireflyJars({ d, t }: SceneProps) {
           </g>
         );
       })}
-      <Header x={20} y={28} title={`반딧불 ${total}마리`} sub="최근 7일 · 공부 20분마다 한 마리" running={d.running} />
+      <Header x={20} y={28} title={`오늘 반딧불 ${todayN}마리`} sub="병 하나 = 하루 · 20분마다 한 마리 · 36마리면 12시간" running={d.running} />
     </svg>
   );
 }
@@ -492,7 +492,7 @@ export function NightTrain({ d, t }: SceneProps) {
           </g>
         );
       })}
-      <Header x={22} y={30} title="공부 열차" sub={`불 켜진 객차 ${litCars}/${days.length} · 최근 7일 ${clockHm(d.weekSec)}`} running={d.running} />
+      <Header x={22} y={30} title="공부 열차" sub={`오늘 ${clockHm(d.todaySec)} · 객차 하나 = 하루 · 불 켜진 객차 ${litCars}/${days.length}`} running={d.running} />
     </svg>
   );
 }
@@ -583,7 +583,7 @@ export function TodayMoon({ d, t }: SceneProps) {
 
 export const SCENES = [
   { key: "city", title: "공부 도시", note: "최근 14일이 건물이 되고, 공부한 시간만큼 창문에 불이 켜져요 (창문 색 = 과목). 오늘 건물엔 빨간 불빛", wide: true, path: "/stats", C: NightCity },
-  { key: "desk", title: "공부방 창가", note: "오늘 공부할수록 스탠드가 밝아지고, 이번 주 과목별로 책이 쌓여요", wide: true, path: "/timer", C: StudyDesk },
+  { key: "desk", title: "공부방 창가", note: "오늘 공부할수록 스탠드가 밝아지고, 오늘 공부한 과목별로 책이 쌓여요", wide: true, path: "/timer", C: StudyDesk },
   { key: "jars", title: "반딧불 병", note: "공부 20분마다 반딧불 한 마리 — 최근 7일을 유리병 7개에 모아요", wide: true, path: "/stats", C: FireflyJars },
   { key: "train", title: "공부 열차", note: "최근 7일이 객차 7량 — 많이 한 날일수록 창문에 불이 많이 켜져요 (아래 띠 = 그날 가장 많이 한 과목)", wide: true, path: "/stats", C: NightTrain },
   { key: "moon", title: "오늘의 달", note: "오늘 공부한 만큼 달이 차올라요. 12시간을 채우면 보름달", wide: false, path: "/timer", C: TodayMoon },
