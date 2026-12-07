@@ -44,19 +44,29 @@ function varResolver(): { resolve: (markup: string) => string; done: () => void 
  * 하늘·땅·물·바탕이 그대로 이어져 보인다.
  */
 /**
- * 위젯 비율이 알려 준 크기와 달라도 그림이 잘리지 않게 넣을 안전한 자리.
- * 안드로이드 위젯 그림은 centerCrop이라, 런처가 알려 준 크기(_px)보다 실제 위젯이 더 넓으면 위아래가,
- * 더 좁으면 양옆이 잘린다 — 갤럭시 탭에서 실제로 알려 준 것보다 넓어 아래 날짜가 잘렸다(2026-12-07).
- * 그래서 비율 [min, max] 어디서 잘려도 남는 가운데 칸 안에 그림을 넣고, 바깥은 가장자리 색으로 채운다.
+ * 위젯 실제 비율을 정확히 몰라도 그림이 잘리지 않으면서 **가장 크게** 보이게 넣기 (2026-12-07 두 번째 손질).
+ * 안드로이드 위젯 그림은 centerCrop이라, 실제 위젯 비율 a가 [lo, hi] 사이 어디든 이렇게 하면 된다:
+ *  - 캔버스 비율을 hi(가장 넓은 경우)로 굽는다 → 실제 위젯에서는 높이가 꽉 차고 양옆만 잘린다.
+ *  - 그림은 가로 h·lo 안(가장 좁은 위젯에서도 보이는 너비)에 높이를 꽉 채워(lo가 그림 비율 이상이면) 가운데에 넣는다.
+ *  - 남는 양옆은 가장자리 색으로 이어 채운다.
+ * 첫 손질(가로 1.6~2.7 칸 안에 넣기)은 캔버스를 알려 준 비율로 구워 그림이 위젯의 약 70%로 작아지고
+ * 위아래 띠가 탁자·땅 색으로 늘어나 잘린 것처럼 보였다(사용자: "촛불 왜 더 잘려, 다른 것도 너무 작아").
  */
-const SAFE_ASPECT = { wide: [1.6, 2.7], square: [0.8, 1.25] } as const;
-/** 새 APK(_v 4)가 런처에게서 받은 정확한 크기면 여유는 ±5%만 (그만큼 그림이 크게 보인다) */
-const EXACT_SLACK = 1.05;
+export function sceneBand(wide: boolean, px?: [number, number, number?]): [number, number] {
+  const c = wide ? 400 / 190 : 1; // 그림 비율
+  const est = px ? px[0] / px[1] : c;
+  if (px?.[2] === 1) {
+    // 새 APK가 런처에게서 받은 실제 크기 — 여유 5%만. 위젯이 그림보다 넓으면 높이를 꽉 채운다
+    return [est >= c ? Math.max(c, est / 1.05) : est / 1.05, est * 1.05];
+  }
+  // 짐작한 크기: 갤럭시 탭에서 실제 위젯이 짐작보다 넓었다 → 넓은 쪽 여유를 크게
+  return wide ? [Math.min(est, c), Math.max(est * 1.3, 2.8)] : [Math.min(est, 0.9), Math.max(est * 1.25, 1.25)];
+}
 
-async function toPng(svg: string, w: number, h: number, webp = false, vw = w, vh = h, exact = false): Promise<string> {
-  const [amin, amax] = exact ? [w / h / EXACT_SLACK, (w / h) * EXACT_SLACK] : vw > vh * 1.3 ? SAFE_ASPECT.wide : SAFE_ASPECT.square;
-  const sw = Math.min(w, h * Math.min(amin, w / h)); // 가장 좁은 위젯에서도 보이는 너비
-  const sh = Math.min(h, w / Math.max(amax, w / h)); // 가장 넓은 위젯에서도 보이는 높이
+async function toPng(svg: string, w: number, h: number, webp = false, vw = w, vh = h, band?: [number, number]): Promise<string> {
+  const [amin, amax] = band ?? [w / h, w / h];
+  const sw = Math.min(w, h * amin); // 가장 좁은 위젯에서도 보이는 너비
+  const sh = Math.min(h, w / amax); // 가장 넓은 위젯에서도 보이는 높이
   const k = Math.min(sw / vw, sh / vh);
   const iw = Math.max(1, Math.round(vw * k));
   const ih = Math.max(1, Math.round(vh * k));
@@ -115,10 +125,14 @@ export async function renderSceneFrames(key: string, data: SceneData, frames = S
   if (scene.still) frames = 1; // 통계 그림은 움직임이 없다 — 선명한 PNG 한 장
   const anim = frames > 1;
   let [w, h] = scene.wide ? (anim ? [576, 274] : [900, 428]) : anim ? [336, 336] : [500, 500];
-  if (px) {
-    const k = Math.min(1, Math.sqrt((anim ? ANIM_MAX_PIXELS : 1_000_000) / (px[0] * px[1])));
-    w = Math.max(160, Math.round(px[0] * k));
-    h = Math.max(120, Math.round(px[1] * k));
+  // 크기를 알려 주는 APK(_v 3 이상)면 캔버스를 가장 넓은 경우(hi) 비율로, 높이는 위젯 실제 높이로 — 위젯에서 높이가 꽉 찬다
+  const band = px ? sceneBand(!!scene.wide, px) : undefined;
+  if (px && band) {
+    const ch = px[1];
+    const cw = ch * band[1];
+    const k = Math.min(1, Math.sqrt((anim ? ANIM_MAX_PIXELS : 1_000_000) / (cw * ch)));
+    w = Math.max(160, Math.round(cw * k));
+    h = Math.max(120, Math.round(ch * k));
   }
   const host = document.createElement("div");
   const root = createRoot(host);
@@ -128,7 +142,7 @@ export async function renderSceneFrames(key: string, data: SceneData, frames = S
     for (let i = 0; i < frames; i++) {
       flushSync(() => root.render(createElement(scene.C, { d: data, t: anim ? i / frames : undefined })));
       const svg = resolve(host.innerHTML);
-      out.push(await toPng(svg, w, h, anim, scene.wide ? 400 : 200, scene.wide ? 190 : 200, px?.[2] === 1));
+      out.push(await toPng(svg, w, h, anim, scene.wide ? 400 : 200, scene.wide ? 190 : 200, band));
       await pause();
     }
   } finally {
