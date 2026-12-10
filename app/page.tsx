@@ -1,6 +1,7 @@
 import HomeDday from "@/components/HomeDday";
 import HomePlanner from "@/components/HomePlanner";
 import HomePrints from "@/components/HomePrints";
+import HomeReview from "@/components/HomeReview";
 import HomeRecoveryNudge from "@/components/HomeRecoveryNudge";
 import HomeStudy from "@/components/HomeStudy";
 import HomeWords from "@/components/HomeWords";
@@ -27,6 +28,8 @@ export default function HomePage() {
         <HomeStudy />
 
         <HomePlanner />
+
+        <HomeReview />
 
         <HomePrints />
 

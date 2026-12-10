@@ -9,6 +9,10 @@
         </intent>
     </queries>
 
+    <!-- 문제집 복습 알림 (2026-12-10, ReviewNotify.java) — Android 13+는 처음에 허용을 묻는다, 기기를 다시 켜면 알람을 다시 건다 -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
     <application
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
@@ -41,6 +45,17 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths"></meta-data>
         </provider>
+
+        <!-- 복습 알림 알람·재부팅 (2026-12-10) -->
+        <receiver
+            android:name=".ReviewAlarmReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
 
         <!-- 홈 화면 위젯 (2026-12-06, StudyWidget.java · res/xml/study_widget_info.xml) -->
         <receiver

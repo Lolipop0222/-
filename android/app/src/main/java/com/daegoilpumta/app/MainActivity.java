@@ -15,6 +15,8 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         // 홈 화면 위젯으로 공부 정보를 넘기는 플러그인 (WidgetBridgePlugin) — super.onCreate 전에 등록해야 한다
         registerPlugin(WidgetBridgePlugin.class);
+        // 문제집 복습 알림 (2026-12-10, ReviewNotifyPlugin)
+        registerPlugin(ReviewNotifyPlugin.class);
         super.onCreate(savedInstanceState);
         // 앱이 꺼져 있을 때 위젯으로 열면: 그 화면을 바로 열고(?from=widget) 웹은 시작 로고 1.8초를 건너뛴다
         Intent intent = getIntent();

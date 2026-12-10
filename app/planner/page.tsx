@@ -2,7 +2,10 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
-import { Check, ChevronLeft, ChevronRight, MonitorPlay, PenLine, Play, Square, X } from "lucide-react";
+import { BookOpen, Check, ChevronLeft, ChevronRight, MonitorPlay, PenLine, Play, Square, X } from "lucide-react";
+import GradeSheet from "@/components/workbooks/GradeSheet";
+import { useReview } from "@/lib/useReview";
+import { notifyWorkbooks, planOf, planText, type WbTask } from "@/lib/workbooks";
 import { ThemeIcon } from "@/lib/themeIcons";
 import { useAuth } from "@/components/AuthProvider";
 import SubjectPicker, { type SubjectChoice } from "@/components/SubjectPicker";
@@ -61,7 +64,16 @@ export default function PlannerPage() {
 
   return (
     <>
-      <SubHeader title="플래너" back="/" right={<Link href="/planner/routines" className="mr-2 flex items-center gap-1 rounded-full bg-surface-2 px-3 py-1.5 text-[13px] font-semibold text-muted"><ThemeIcon slot="routine" size={14} /> 루틴</Link>} />
+      <SubHeader title="플래너" back="/" right={
+          <div className="mr-2 flex gap-1.5">
+            <Link href="/workbooks" className="flex items-center gap-1 rounded-full bg-surface-2 px-3 py-1.5 text-[13px] font-semibold text-muted">
+              <BookOpen size={14} /> 문제집
+            </Link>
+            <Link href="/planner/routines" className="flex items-center gap-1 rounded-full bg-surface-2 px-3 py-1.5 text-[13px] font-semibold text-muted">
+              <ThemeIcon slot="routine" size={14} /> 루틴
+            </Link>
+          </div>
+        } />
 
       <div className="px-4 pb-6">
         {/* YEAR / MONTH / DAY · D-DAY */}
@@ -194,6 +206,38 @@ function TaskList({ p, byTask, isToday }: { p: PlannerState; byTask: Map<string,
   const [needSubject, setNeedSubject] = useState(false);
   const courses = useActiveCourses(); // 인강 커리 (인강 탭) — 과제에 달면 그 시간이 커리 인강 시간이 된다
   const courseTitle = (id: string | null | undefined) => courses.find((c) => c.id === id)?.title ?? null;
+  // 문제집 과제 (13-workbooks.sql) — 오늘 분량 범위를 보여 주고, 끝내면 채점 화면
+  const hasWb = p.tasks.some((t) => t.workbook_id);
+  const rv = useReview();
+  const [grading, setGrading] = useState<Task | null>(null);
+  const asWb = (t: Task): WbTask => ({
+    id: t.id,
+    task_date: t.task_date,
+    title: t.title,
+    done: t.done,
+    workbook_id: t.workbook_id!,
+    wb_mode: t.wb_mode ?? "problems",
+    wb_amount: t.wb_amount ?? 10,
+    wb_from: t.wb_from ?? null,
+    wb_to: t.wb_to ?? null,
+    wb_page_to: t.wb_page_to ?? null,
+    wb_graded: !!t.wb_graded,
+  });
+  const wbLine = (t: Task) => {
+    const wb = t.workbook_id ? rv.data?.wbs.get(t.workbook_id) : null;
+    if (!wb || !rv.data) return null;
+    return planText(planOf(wb, asWb(t), rv.data.tasks), t.wb_mode ?? "problems");
+  };
+  function check(t: Task) {
+    const wb = t.workbook_id ? rv.data?.wbs.get(t.workbook_id) : null;
+    if (!t.done && wb) return setGrading(t);
+    if (t.done && t.workbook_id) {
+      // 채점한 과제는 범위를 남기고(복습은 그대로), 안 한 과제는 범위도 지운다
+      p.update(t.id, t.wb_graded ? { done: false } : { done: false, wb_from: null, wb_to: null, wb_page_to: null }).then(notifyWorkbooks);
+      return;
+    }
+    p.update(t.id, { done: !t.done });
+  }
 
   async function submit() {
     if (!draft.trim()) return;
@@ -223,7 +267,7 @@ function TaskList({ p, byTask, isToday }: { p: PlannerState; byTask: Map<string,
             <li key={t.id} className={`flex items-center gap-2 border-b border-line py-2 ${running ? "bg-live-soft" : ""}`}>
               <button
                 aria-label={t.done ? `${t.title} 완료 취소` : `${t.title} 완료`}
-                onClick={() => p.update(t.id, { done: !t.done })}
+                onClick={() => check(t)}
                 data-done={t.done || undefined}
                 className={`task-check grid size-5 shrink-0 place-items-center rounded border ${t.done ? "border-accent bg-accent text-bg" : "border-dashed border-faint"}`}
               >
@@ -244,7 +288,18 @@ function TaskList({ p, byTask, isToday }: { p: PlannerState; byTask: Map<string,
                   {sec >= 60 && <span className="num shrink-0 whitespace-nowrap">· {hm(sec)}</span>}
                   {t.routine_id && <ThemeIcon slot="routine" size={11} className="text-faint" aria-label="루틴" />}
                 </p>
+                {t.workbook_id && (
+                  <p className="mt-0.5 flex items-center gap-1 text-[11px] font-semibold text-accent">
+                    <BookOpen size={11} className="shrink-0" />
+                    <span className="num truncate">{wbLine(t) ?? "문제집"}</span>
+                  </p>
+                )}
               </button>
+              {t.done && t.workbook_id && !t.wb_graded && rv.data?.wbs.has(t.workbook_id) && (
+                <button onClick={() => setGrading(t)} className="shrink-0 rounded-lg bg-warn-soft px-2 py-1 text-[11px] font-bold text-warn">
+                  채점
+                </button>
+              )}
               {isToday && (
                 <button
                   aria-label={running ? `${t.title} 타이머 정지` : `${t.title} 타이머 시작`}
@@ -289,6 +344,23 @@ function TaskList({ p, byTask, isToday }: { p: PlannerState; byTask: Map<string,
       {p.ready && p.tasks.length === 0 && !draft && !p.unavailable && (
         <p className="py-3 text-[12px] leading-relaxed text-faint">오늘 할 공부를 적어 보세요. 과목을 골라 두면 ▶로 그 과목 타이머를 바로 켤 수 있어요.</p>
       )}
+
+      {grading && rv.data && grading.workbook_id && rv.data.wbs.get(grading.workbook_id) && (
+        <GradeSheet
+          task={asWb(grading)}
+          wb={rv.data.wbs.get(grading.workbook_id)!}
+          tasks={rv.data.tasks}
+          items={rv.data.items}
+          today={rv.data.today}
+          exam={rv.data.exam}
+          onClose={() => setGrading(null)}
+          onDone={(r) => {
+            p.update(grading.id, { done: true, ...r });
+            setGrading(null);
+          }}
+        />
+      )}
+      {hasWb && rv.missing && <p className="py-2 text-[11px] text-faint">문제집 기능은 데이터베이스 업데이트가 필요해요.</p>}
 
       {editing && (
         <TaskSheet

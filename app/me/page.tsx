@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { LogOut, ShieldCheck, Smile, Trash2 } from "lucide-react";
+import { BookOpen, LogOut, ShieldCheck, Smile, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useAuth, useProfile } from "@/components/AuthProvider";
 import { useStudy } from "@/components/StudyProvider";
@@ -83,6 +83,7 @@ export default function MePage() {
           <ListRow icon={<ThemeIcon slot="groups" size={20} />} label="스터디그룹" href="/groups" />
           <ListRow icon={<ThemeIcon slot="theme" size={20} />} label="테마" value={themeLabel} href="/me/theme" />
           <ListRow icon={<ThemeIcon slot="stats" size={20} />} label="공부 통계" href="/stats" />
+          <ListRow icon={<BookOpen size={20} />} label="문제집·복습" href="/workbooks" />
           <ListRow icon={<ThemeIcon slot="level" size={20} />} label="레벨" value={!levelOn ? "준비 중" : myLevel ? `Lv.${myLevel.level}` : undefined} href="/me/level" />
           <ListRow icon={<ThemeIcon slot="titles" size={20} />} label="칭호" value={!titlesOn ? "준비 중" : titles ? `${earned}/${titles.length}` : undefined} href="/me/titles" />
           <ListRow icon={<ThemeIcon slot="avatar" size={20} />} label="프로필 사진" href="/me/avatar" />

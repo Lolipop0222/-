@@ -2,7 +2,10 @@
 
 import { AppLoader } from "@/components/BrandLoader";
 import { useEffect, useState } from "react";
-import { MonitorPlay, Trash2 } from "lucide-react";
+import Link from "next/link";
+import { BookOpen, MonitorPlay, Trash2 } from "lucide-react";
+import WbPicker, { type WbChoice } from "@/components/workbooks/WbPicker";
+import { amountText, useActiveWorkbooks } from "@/lib/workbooks";
 import { ThemeIcon } from "@/lib/themeIcons";
 import { Card, SubHeader } from "@/components/ui";
 import { WEEKDAYS } from "@/lib/format";
@@ -30,7 +33,11 @@ export default function RoutinesPage() {
   const [busy, setBusy] = useState(false);
   const [courseId, setCourseId] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
+  const [wbEditing, setWbEditing] = useState<string | null>(null);
+  const [wb, setWb] = useState<WbChoice | null>(null);
   const courses = useActiveCourses();
+  const workbooks = useActiveWorkbooks();
+  const wbOf = (id: string | null | undefined) => (id ? (workbooks.find((w) => w.id === id) ?? null) : null);
   const pickedSubject = subject;
   const courseOf = (id: string | null | undefined) => (id ? (courses.find((c) => c.id === id) ?? null) : null);
 
@@ -44,16 +51,19 @@ export default function RoutinesPage() {
     });
   }, []);
 
+  const titleOk = !!title.trim() || !!wb;
   async function add() {
-    if (!title.trim() || days.length === 0 || busy) return;
+    if (!titleOk || days.length === 0 || busy) return;
     setBusy(true);
     setError(null);
     try {
-      const r = await addRoutine(title, pickedSubject, [...days].sort(), courseId);
+      const name = title.trim() || wbOf(wb?.workbookId)?.title || "";
+      const r = await addRoutine(name, wb ? (wbOf(wb.workbookId)?.subject ?? pickedSubject) : pickedSubject, [...days].sort(), wb ? null : courseId, wb);
       setRoutines((list) => [...(list ?? []), r]);
       setTitle("");
       setSubject(null);
       setCourseId(null);
+      setWb(null);
     } catch (e) {
       fail(e);
     } finally {
@@ -104,10 +114,33 @@ export default function RoutinesPage() {
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 maxLength={60}
-                placeholder="예: 영단어 30개, 비문학 3지문, 수학 오답노트"
+                placeholder={wb ? `비우면 「${wbOf(wb.workbookId)?.title ?? "문제집"}」` : "예: 영단어 30개, 비문학 3지문, 수학 오답노트"}
                 className="h-12 w-full rounded-xl border border-line bg-bg px-4 text-[15px] outline-none placeholder:text-faint focus:border-accent"
               />
-              {courses.length > 0 && (
+              <div>
+                <p className="mb-1.5 flex items-center gap-1 text-[12px] font-medium text-muted">
+                  <BookOpen size={13} /> 문제집 <span className="text-faint">(선택)</span>
+                  <Link href="/workbooks?new=1" className="ml-auto text-[11px] font-semibold text-accent">
+                    + 문제집 등록
+                  </Link>
+                </p>
+                {workbooks.length > 0 ? (
+                  <WbPicker
+                    workbooks={workbooks}
+                    value={wb}
+                    onChange={(v) => {
+                      setWb(v);
+                      if (v) {
+                        setCourseId(null);
+                        setSubject(wbOf(v.workbookId)?.subject ?? null);
+                      }
+                    }}
+                  />
+                ) : (
+                  <p className="text-[12px] text-faint">문제집을 등록하면 「하루 10문제」·「하루 3쪽」처럼 분량을 정하고, 틀린 문제는 복습으로 다시 나와요.</p>
+                )}
+              </div>
+              {courses.length > 0 && !wb && (
                 <div>
                   <p className="mb-1.5 flex items-center gap-1 text-[12px] font-medium text-muted">
                     <MonitorPlay size={13} /> 인강 커리 <span className="text-faint">(선택)</span>
@@ -122,25 +155,29 @@ export default function RoutinesPage() {
                   />
                 </div>
               )}
-              <div>
-                <p className="mb-1.5 text-[12px] font-medium text-muted">과목 <span className="text-faint">(선택)</span></p>
-                <div className="flex flex-wrap gap-1.5">
-                  {SUBJECTS.map((s) => (
-                    <button
-                      type="button"
-                      key={s}
-                      onClick={() => {
-                        setSubject(pickedSubject === s ? null : s);
-                        if (courseOf(courseId)?.subject !== s || pickedSubject === s) setCourseId(null);
-                      }}
-                      className={`rounded-full border px-3 py-1 text-[13px] font-semibold ${pickedSubject === s ? "border-transparent text-on-subject" : "border-line text-muted"}`}
-                      style={pickedSubject === s ? { background: SUBJECT_COLOR[s] } : undefined}
-                    >
-                      {s}
-                    </button>
-                  ))}
+              {!wb && (
+                <div>
+                  <p className="mb-1.5 text-[12px] font-medium text-muted">
+                    과목 <span className="text-faint">(선택)</span>
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {SUBJECTS.map((s) => (
+                      <button
+                        type="button"
+                        key={s}
+                        onClick={() => {
+                          setSubject(pickedSubject === s ? null : s);
+                          if (courseOf(courseId)?.subject !== s || pickedSubject === s) setCourseId(null);
+                        }}
+                        className={`rounded-full border px-3 py-1 text-[13px] font-semibold ${pickedSubject === s ? "border-transparent text-on-subject" : "border-line text-muted"}`}
+                        style={pickedSubject === s ? { background: SUBJECT_COLOR[s] } : undefined}
+                      >
+                        {s}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              </div>
+              )}
               <div>
                 <div className="mb-1.5 flex items-center justify-between">
                   <p className="text-[12px] font-medium text-muted">요일</p>
@@ -175,7 +212,7 @@ export default function RoutinesPage() {
                 </div>
               </div>
               <button
-                disabled={!title.trim() || days.length === 0 || busy}
+                disabled={!titleOk || days.length === 0 || busy}
                 className="h-12 w-full rounded-xl bg-accent text-[15px] font-bold text-bg active:scale-[0.98] disabled:opacity-40"
               >
                 루틴 추가
@@ -193,6 +230,7 @@ export default function RoutinesPage() {
           <ul className="space-y-2.5">
             {routines.map((r) => {
               const course = courseOf(r.course_id);
+              const book = wbOf(r.workbook_id);
               return (
                 <li key={r.id} className={`rounded-2xl border border-line bg-surface px-4 py-3 ${r.active ? "" : "opacity-50"}`}>
                   <div className="flex items-center gap-3">
@@ -213,14 +251,40 @@ export default function RoutinesPage() {
                             <span className="truncate">{course.title}</span>
                           </span>
                         )}
+                        {r.workbook_id && (
+                          <span className="flex min-w-0 items-center gap-1">
+                            · <BookOpen size={12} className="shrink-0" />
+                            <span className="truncate">
+                              {book && book.title !== r.title ? `${book.title} · ` : ""}
+                              {amountText(r.wb_mode ?? "problems", r.wb_amount ?? 10)}
+                            </span>
+                          </span>
+                        )}
                       </p>
                     </div>
-                    {courses.length > 0 && (
+                    {(workbooks.length > 0 || r.workbook_id) && (
+                      <button
+                        type="button"
+                        aria-label={`${r.title} 문제집 ${r.workbook_id ? "바꾸기" : "달기"}`}
+                        aria-expanded={wbEditing === r.id}
+                        onClick={() => {
+                          setWbEditing(wbEditing === r.id ? null : r.id);
+                          setEditing(null);
+                        }}
+                        className={`grid size-8 shrink-0 place-items-center rounded-lg active:bg-surface-2 ${r.workbook_id || wbEditing === r.id ? "text-accent" : "text-faint"}`}
+                      >
+                        <BookOpen size={16} />
+                      </button>
+                    )}
+                    {courses.length > 0 && !r.workbook_id && (
                       <button
                         type="button"
                         aria-label={`${r.title} 인강 커리 ${course ? "바꾸기" : "달기"}`}
                         aria-expanded={editing === r.id}
-                        onClick={() => setEditing(editing === r.id ? null : r.id)}
+                        onClick={() => {
+                          setEditing(editing === r.id ? null : r.id);
+                          setWbEditing(null);
+                        }}
                         className={`grid size-8 shrink-0 place-items-center rounded-lg active:bg-surface-2 ${course || editing === r.id ? "text-accent" : "text-faint"}`}
                       >
                         <MonitorPlay size={16} />
@@ -235,10 +299,39 @@ export default function RoutinesPage() {
                     >
                       <span className={`absolute top-0.5 size-5 rounded-full bg-white transition-all ${r.active ? "left-[18px]" : "left-0.5"}`} />
                     </button>
-                    <button aria-label={`${r.title} 삭제`} onClick={() => remove(r)} className="-mr-1 grid size-8 shrink-0 place-items-center rounded-lg text-faint active:bg-surface-2">
+                    <button
+                      aria-label={`${r.title} 삭제`}
+                      onClick={() => remove(r)}
+                      className="-mr-1 grid size-8 shrink-0 place-items-center rounded-lg text-faint active:bg-surface-2"
+                    >
                       <Trash2 size={16} />
                     </button>
                   </div>
+                  {wbEditing === r.id && (
+                    <RoutineWb
+                      workbooks={workbooks}
+                      routine={r}
+                      onSave={(v) => {
+                        patch(
+                          r,
+                          v
+                            ? {
+                                workbook_id: v.workbookId,
+                                wb_mode: v.mode,
+                                wb_amount: v.amount,
+                                course_id: null,
+                                subject: wbOf(v.workbookId)?.subject ?? r.subject,
+                              }
+                            : {
+                                workbook_id: null,
+                                wb_mode: null,
+                                wb_amount: null,
+                              },
+                        );
+                        setWbEditing(null);
+                      }}
+                    />
+                  )}
                   {editing === r.id && (
                     <div className="mt-2.5 border-t border-line pt-2.5">
                       <p className="mb-1.5 text-[12px] text-muted">이 루틴의 인강 커리 — 바꾸면 오늘부터 아직 안 끝낸 과제도 따라 바뀌어요</p>
@@ -260,6 +353,36 @@ export default function RoutinesPage() {
         <p className="pb-4 text-center text-[12px] text-faint">루틴을 지워도 이미 만들어진 과제와 공부 기록은 남아요</p>
       </div>
     </>
+  );
+}
+
+/** 루틴에 단 문제집·분량 바꾸기 — 저장하면 오늘부터 아직 안 끝낸 과제도 따라 바뀐다 (routines_workbook_follow) */
+function RoutineWb({
+  workbooks,
+  routine,
+  onSave,
+}: {
+  workbooks: Parameters<typeof WbPicker>[0]["workbooks"];
+  routine: Routine;
+  onSave: (v: WbChoice | null) => void;
+}) {
+  const [v, setV] = useState<WbChoice | null>(
+    routine.workbook_id
+      ? {
+          workbookId: routine.workbook_id,
+          mode: routine.wb_mode ?? "problems",
+          amount: routine.wb_amount ?? 10,
+        }
+      : null,
+  );
+  return (
+    <div className="mt-2.5 space-y-2 border-t border-line pt-2.5">
+      <p className="text-[12px] text-muted">이 루틴의 문제집·하루 분량 — 바꾸면 오늘부터 아직 안 끝낸 과제도 따라 바뀌어요</p>
+      <WbPicker workbooks={workbooks} value={v} onChange={setV} />
+      <button type="button" onClick={() => onSave(v)} className="h-10 w-full rounded-xl bg-accent text-[14px] font-bold text-bg">
+        {v ? "저장" : routine.workbook_id ? "문제집 떼기" : "닫기"}
+      </button>
+    </div>
   );
 }
 
@@ -288,5 +411,9 @@ function CourseChips({ courses, value, onPick }: { courses: Course[]; value: str
 function weekdayText(days: number[]): string {
   const set = [...days].sort().join();
   const preset = PRESETS.find((p) => [...p.days].sort().join() === set);
-  return preset ? preset.label : ORDER.filter((d) => days.includes(d)).map((d) => WEEKDAYS[d]).join("·");
+  return preset
+    ? preset.label
+    : ORDER.filter((d) => days.includes(d))
+        .map((d) => WEEKDAYS[d])
+        .join("·");
 }

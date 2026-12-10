@@ -1,0 +1,331 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import Link from "next/link";
+import { Archive, ArchiveRestore, ArrowLeft, BookOpen, Pause, Pencil, Play, Trash2 } from "lucide-react";
+import { Badge, Card, ErrorText } from "@/components/ui";
+import WbPicker, { type WbChoice } from "@/components/workbooks/WbPicker";
+import { dayToYmd, mdOf, ymdToDay } from "@/lib/lectures";
+import { CAUSES, RESULT_MARK, baseInterval, setItemState, type ReviewItem } from "@/lib/review";
+import { SUBJECT_COLOR } from "@/lib/subjects";
+import { koreanError } from "@/lib/supabase";
+import type { ReviewData } from "@/lib/useReview";
+import { addWbTask, deleteWorkbook, planOf, planText, progressOf, setWorkbookArchived, totalProblems, unitOf, type WbTask, type Workbook } from "@/lib/workbooks";
+
+/** 복습 단계 이름 — 다음 간격으로 부른다 */
+const stepName = (s: number) => (s === 0 ? "1일" : s === 1 ? "7일" : s === 2 ? "21일" : `${baseInterval(s)}일`);
+
+/**
+ * 문제집 하나 — 진도, 오늘 분량, 복습 단계 분포, 오답 목록(잠시 빼기), 푼 기록(채점), 관리.
+ */
+export default function WorkbookDetail({
+  wb,
+  data,
+  onBack,
+  onEdit,
+  onGrade,
+}: {
+  wb: Workbook;
+  data: ReviewData;
+  onBack: () => void;
+  onEdit: () => void;
+  onGrade: (t: WbTask) => void;
+}) {
+  const today = data.today;
+  const todayYmd = dayToYmd(today);
+  const tasks = useMemo(() => data.tasks.filter((t) => t.workbook_id === wb.id), [data.tasks, wb.id]);
+  const items = useMemo(() => data.items.filter((i) => i.workbook_id === wb.id).sort((a, b) => a.number - b.number), [data.items, wb.id]);
+  const total = totalProblems(wb);
+  const pr = progressOf(wb, data.tasks);
+  const pct = total ? Math.round((pr.doneCount / total) * 100) : 0;
+  const todayTasks = tasks.filter((t) => t.task_date === todayYmd);
+  const [add, setAdd] = useState<WbChoice | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [showAll, setShowAll] = useState(false);
+  const [confirmDel, setConfirmDel] = useState(false);
+
+  const active = items.filter((i) => i.state === "active");
+  const graduated = items.filter((i) => i.state === "graduated").length;
+  const suspended = items.filter((i) => i.state === "suspended").length;
+  const steps = [0, 1, 2, 3].map((s) => active.filter((i) => (s === 3 ? i.step >= 3 : i.step === s)).length);
+  const maxStep = Math.max(1, ...steps, graduated);
+  const causeCount = CAUSES.map((c) => ({ ...c, n: items.filter((i) => i.cause === c.key).length })).filter((c) => c.n > 0);
+  const graded = tasks.filter((t) => t.done && t.wb_graded && t.wb_from && t.wb_to);
+  const gradedCount = graded.reduce((s, t) => s + countIn(wb, t), 0);
+  const wrongRate = gradedCount ? Math.round((items.length / gradedCount) * 100) : null;
+
+  async function run(f: () => Promise<void>) {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await f();
+    } catch (e) {
+      setError(koreanError(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const shown = showAll ? items : items.filter((i) => i.state !== "graduated").slice(0, 40);
+
+  return (
+    <>
+      <header className="sticky top-0 z-30 flex h-[calc(3.5rem+env(safe-area-inset-top))] items-center gap-1 bg-bg/90 px-2 pt-[env(safe-area-inset-top)] backdrop-blur-lg">
+        <button type="button" onClick={onBack} aria-label="뒤로" className="grid size-10 shrink-0 place-items-center rounded-full text-muted active:bg-surface-2">
+          <ArrowLeft size={22} />
+        </button>
+        <h1 className="flex min-w-0 flex-1 items-center gap-1.5 text-[17px] font-semibold">
+          <span className="size-2 shrink-0 rounded-full" style={{ background: SUBJECT_COLOR[wb.subject] }} />
+          <span className="truncate">{wb.title}</span>
+        </h1>
+        <button type="button" onClick={onEdit} aria-label="문제집 고치기" className="grid size-10 shrink-0 place-items-center rounded-full text-muted active:bg-surface-2">
+          <Pencil size={18} />
+        </button>
+      </header>
+
+      <div className="space-y-4 px-5 pb-10 pt-1">
+        {/* 진도 */}
+        <Card>
+          <div className="flex items-baseline justify-between gap-2">
+            <p className="text-[13px] font-semibold text-muted">
+              {wb.subject}
+              {wb.detail ? ` · ${wb.detail}` : ""}
+            </p>
+            {wb.archived && <Badge>보관함</Badge>}
+          </div>
+          <p className="num mt-1 text-[28px] font-bold leading-tight">
+            {pct}% <span className="text-[14px] font-semibold text-muted">· {pr.doneCount}/{total}문제</span>
+          </p>
+          <div className="mt-2 h-2 overflow-hidden rounded-full bg-surface-2">
+            <div className="h-full rounded-full" style={{ width: `${pct}%`, background: SUBJECT_COLOR[wb.subject] }} />
+          </div>
+          <p className="mt-2 text-[12px] text-muted">
+            {pr.lastNo ? `${pr.lastNo}번까지 풀었어요` : "아직 푼 분량이 없어요"}
+            {pr.lastNo && pr.lastPage ? ` · p.${pr.lastPage}` : ""}
+            {pr.lastNo ? ` · 현재 단원 ${unitOf(wb, pr.lastNo)?.name ?? ""}` : ""}
+          </p>
+        </Card>
+
+        {/* 오늘 분량 */}
+        <Card>
+          <p className="mb-2 flex items-center gap-1.5 text-[14px] font-bold">
+            <BookOpen size={16} className="text-accent" /> 오늘 분량
+          </p>
+          {todayTasks.length > 0 ? (
+            <ul className="space-y-1.5">
+              {todayTasks.map((t) => (
+                <li key={t.id} className="flex items-center gap-2 text-[14px]">
+                  <span className={`num min-w-0 flex-1 truncate ${t.done ? "text-faint line-through" : "font-semibold"}`}>{planText(planOf(wb, t, data.tasks), t.wb_mode)}</span>
+                  {!t.done ? (
+                    <button onClick={() => onGrade(t)} className="shrink-0 rounded-lg bg-accent px-2.5 py-1 text-[12px] font-bold text-bg">
+                      다 풀었어요
+                    </button>
+                  ) : !t.wb_graded ? (
+                    <button onClick={() => onGrade(t)} className="shrink-0 rounded-lg bg-warn-soft px-2.5 py-1 text-[12px] font-bold text-warn">
+                      채점
+                    </button>
+                  ) : (
+                    <span className="shrink-0 text-[12px] text-faint">채점함</span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-[12px] text-faint">오늘 플래너에 이 문제집이 없어요. 데일리 루틴에 달면 날마다 저절로 들어가요.</p>
+          )}
+          {!wb.archived && pct < 100 && (
+            <div className="mt-3 border-t border-line pt-3">
+              {add ? (
+                <div className="space-y-2">
+                  <WbPicker workbooks={[wb]} value={add} onChange={(v) => setAdd(v)} />
+                  <button
+                    disabled={busy}
+                    onClick={() =>
+                      run(async () => {
+                        await addWbTask(todayYmd, wb, add.mode, add.amount);
+                        setAdd(null);
+                      })
+                    }
+                    className="h-10 w-full rounded-xl bg-accent text-[14px] font-bold text-bg disabled:opacity-40"
+                  >
+                    오늘 플래너에 추가
+                  </button>
+                </div>
+              ) : (
+                <div className="flex gap-2">
+                  <button onClick={() => setAdd({ workbookId: wb.id, mode: "problems", amount: 10 })} className="h-9 flex-1 rounded-xl border border-line text-[13px] font-semibold text-muted">
+                    + 오늘 분량 추가
+                  </button>
+                  <Link href="/planner/routines" className="flex h-9 flex-1 items-center justify-center rounded-xl border border-line text-[13px] font-semibold text-muted">
+                    루틴에 달기
+                  </Link>
+                </div>
+              )}
+            </div>
+          )}
+        </Card>
+
+        {/* 복습 */}
+        <Card>
+          <div className="mb-3 flex items-baseline justify-between gap-2">
+            <p className="text-[14px] font-bold">복습 단계</p>
+            <p className="text-[12px] text-muted">
+              복습 중 {active.length} · 졸업 {graduated}
+              {suspended ? ` · 뺀 것 ${suspended}` : ""}
+            </p>
+          </div>
+          {items.length === 0 ? (
+            <p className="text-[12px] leading-relaxed text-faint">채점할 때 △·×를 표시한 문제가 여기 쌓이고, 1일 → 7일 → 21일 뒤에 다시 나와요.</p>
+          ) : (
+            <>
+              <div className="flex h-28 items-end gap-2">
+                {[...steps.map((n, s) => ({ n, label: s === 3 ? "장기" : stepName(s) })), { n: graduated, label: "졸업" }].map((b, i) => (
+                  <div key={i} className="flex flex-1 flex-col items-center gap-1">
+                    <span className="num text-[12px] font-semibold">{b.n}</span>
+                    <div
+                      className={`w-full rounded-t-md ${i === 4 ? "bg-live" : ""}`}
+                      style={{ height: `${Math.max(3, (b.n / maxStep) * 72)}px`, background: i === 4 ? undefined : SUBJECT_COLOR[wb.subject], opacity: i === 4 ? 1 : 0.45 + i * 0.18 }}
+                    />
+                    <span className="text-[11px] text-muted">{b.label}</span>
+                  </div>
+                ))}
+              </div>
+              <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-[12px] text-muted">
+                {wrongRate !== null && <span>채점한 문제 중 복습으로 간 비율 {wrongRate}%</span>}
+                {causeCount.map((c) => (
+                  <span key={c.key}>
+                    {c.label} {c.n}
+                  </span>
+                ))}
+              </div>
+            </>
+          )}
+        </Card>
+
+        {/* 오답 목록 */}
+        {items.length > 0 && (
+          <Card>
+            <p className="mb-2 text-[14px] font-bold">복습 문제</p>
+            <ul className="divide-y divide-line">
+              {shown.map((i) => (
+                <ItemRow key={i.id} item={i} wb={wb} today={today} busy={busy} onState={(st) => run(() => setItemState(i.id, st))} />
+              ))}
+            </ul>
+            {(items.length > shown.length || showAll) && (
+              <button onClick={() => setShowAll(!showAll)} className="mt-2 w-full py-1 text-[12px] font-semibold text-muted">
+                {showAll ? "접기" : `졸업한 문제까지 전부 보기 (${items.length})`}
+              </button>
+            )}
+          </Card>
+        )}
+
+        {/* 푼 기록 */}
+        {tasks.length > 0 && (
+          <Card>
+            <p className="mb-2 text-[14px] font-bold">푼 기록</p>
+            <ul className="divide-y divide-line">
+              {[...tasks]
+                .filter((t) => t.done)
+                .reverse()
+                .slice(0, 30)
+                .map((t) => (
+                  <li key={t.id} className="flex items-center gap-2 py-2 text-[13px]">
+                    <span className="w-16 shrink-0 text-muted">{mdOf(ymdToDay(t.task_date))}</span>
+                    <span className="num min-w-0 flex-1 truncate">{planText(planOf(wb, t, data.tasks), t.wb_mode)}</span>
+                    {t.wb_graded ? (
+                      <span className="shrink-0 text-[12px] text-faint">채점함</span>
+                    ) : today - ymdToDay(t.task_date) <= 7 ? (
+                      <button onClick={() => onGrade(t)} className="shrink-0 rounded-lg bg-warn-soft px-2 py-0.5 text-[12px] font-bold text-warn">
+                        채점
+                      </button>
+                    ) : (
+                      <span className="shrink-0 text-[12px] text-faint">채점 안 함</span>
+                    )}
+                  </li>
+                ))}
+            </ul>
+          </Card>
+        )}
+
+        {error && <ErrorText>{error}</ErrorText>}
+
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            disabled={busy}
+            onClick={() => run(() => setWorkbookArchived(wb.id, !wb.archived))}
+            className="flex h-11 items-center justify-center gap-1.5 rounded-xl border border-line text-[13px] font-semibold text-muted"
+          >
+            {wb.archived ? <ArchiveRestore size={16} /> : <Archive size={16} />}
+            {wb.archived ? "다시 꺼내기" : "보관함으로"}
+          </button>
+          <button
+            disabled={busy}
+            onClick={() =>
+              confirmDel
+                ? run(async () => {
+                    await deleteWorkbook(wb.id);
+                    onBack();
+                  })
+                : setConfirmDel(true)
+            }
+            className={`flex h-11 items-center justify-center gap-1.5 rounded-xl border text-[13px] font-semibold ${confirmDel ? "border-danger bg-danger-soft text-danger" : "border-line text-muted"}`}
+          >
+            <Trash2 size={16} />
+            {confirmDel ? "정말 지우기" : "지우기"}
+          </button>
+        </div>
+        {confirmDel && <p className="text-center text-[12px] text-danger">복습 문제·풀이 기록도 모두 지워져요. 플래너 과제와 공부 시간은 남아요.</p>}
+        <p className="text-center text-[11px] text-faint">보관함으로 옮기면 그 문제집의 복습이 쉬어요.</p>
+      </div>
+    </>
+  );
+}
+
+function countIn(wb: Workbook, t: WbTask): number {
+  let n = 0;
+  for (const u of wb.units) {
+    const a = Math.max(u.problem_from, t.wb_from ?? 0);
+    const b = Math.min(u.problem_to, t.wb_to ?? -1);
+    if (b >= a) n += b - a + 1;
+  }
+  return n;
+}
+
+function ItemRow({ item, wb, today, busy, onState }: { item: ReviewItem; wb: Workbook; today: number; busy: boolean; onState: (s: ReviewItem["state"]) => void }) {
+  const due = ymdToDay(item.due);
+  const unit = wb.units.find((u) => u.id === item.unit_id) ?? unitOf(wb, item.number);
+  const cause = CAUSES.find((c) => c.key === item.cause)?.label;
+  return (
+    <li className={`flex items-center gap-2 py-2 ${item.state !== "active" ? "opacity-55" : ""}`}>
+      <span className={`num w-14 shrink-0 text-[14px] font-bold ${item.first_result === "x" ? "text-danger" : "text-warn"}`}>
+        {item.number}번 {item.first_result ? RESULT_MARK[item.first_result] : ""}
+      </span>
+      <div className="min-w-0 flex-1 text-[12px] text-muted">
+        <p className="truncate">
+          {unit?.name ?? ""}
+          {cause ? ` · ${cause}` : ""}
+        </p>
+        <p className="num">
+          {item.state === "graduated"
+            ? "졸업"
+            : item.state === "suspended"
+              ? "잠시 뺌"
+              : `${stepName(item.step)} 단계 · ${due <= today ? (due < today ? `${today - due}일 밀림` : "오늘") : `${mdOf(due)}`}`}
+          {item.lapses >= 3 && <span className="ml-1 font-semibold text-danger">개념부터 다시</span>}
+        </p>
+      </div>
+      {item.state !== "graduated" && (
+        <button
+          disabled={busy}
+          aria-label={item.state === "suspended" ? `${item.number}번 다시 넣기` : `${item.number}번 잠시 빼기`}
+          onClick={() => onState(item.state === "suspended" ? "active" : "suspended")}
+          className="grid size-8 shrink-0 place-items-center rounded-lg text-faint active:bg-surface-2"
+        >
+          {item.state === "suspended" ? <Play size={15} /> : <Pause size={15} />}
+        </button>
+      )}
+    </li>
+  );
+}

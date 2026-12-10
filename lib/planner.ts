@@ -19,16 +19,36 @@ export type Task = {
   routine_id: string | null;
   /** 인강 커리 (12-lectures.sql) — 달면 과목·인강이 커리에 맞춰지고, 이 과제로 잰 시간이 커리 인강 시간이 된다 */
   course_id?: string | null;
+  /** 문제집 (13-workbooks.sql) — 하루 분량(문제·쪽)과, 끝내고 채점한 실제 범위 */
+  workbook_id?: string | null;
+  wb_mode?: "problems" | "pages" | null;
+  wb_amount?: number | null;
+  wb_from?: number | null;
+  wb_to?: number | null;
+  wb_page_to?: number | null;
+  wb_graded?: boolean;
 };
 
 export type TaskExtra = { detail?: string | null; lecture?: boolean; courseId?: string | null };
-export type TaskPatch = Partial<Pick<Task, "title" | "subject" | "done" | "detail" | "lecture" | "course_id">>;
+export type TaskPatch = Partial<Pick<Task, "title" | "subject" | "done" | "detail" | "lecture" | "course_id" | "wb_from" | "wb_to" | "wb_page_to" | "wb_graded">>;
 
 /** course_id = 인강 커리 (12-lectures.sql) — 달면 이 루틴이 만드는 과제에 커리가 붙는다 */
-export type Routine = { id: string; title: string; subject: Subject | null; weekdays: number[]; active: boolean; course_id?: string | null };
+export type Routine = {
+  id: string;
+  title: string;
+  subject: Subject | null;
+  weekdays: number[];
+  active: boolean;
+  course_id?: string | null;
+  /** 문제집 (13-workbooks.sql) — 달면 이 루틴이 만드는 과제가 "하루 N문제/N쪽"이 된다 */
+  workbook_id?: string | null;
+  wb_mode?: "problems" | "pages" | null;
+  wb_amount?: number | null;
+};
 export type PlannerDay = { comment: string; memo: string };
 
 // 06-subjects 조각 전 DB에는 detail·lecture 열이 없다 → 없으면 예전 열로 다시
+const TASK_COLS_WB: string = "id, task_date, title, subject, detail, lecture, done, routine_id, course_id, workbook_id, wb_mode, wb_amount, wb_from, wb_to, wb_page_to, wb_graded";
 const TASK_COLS_COURSE: string = "id, task_date, title, subject, detail, lecture, done, routine_id, course_id";
 const TASK_COLS: string = "id, task_date, title, subject, detail, lecture, done, routine_id";
 const TASK_COLS_OLD: string = "id, task_date, title, subject, done, routine_id";
@@ -61,7 +81,8 @@ export async function loadTasks(date: string): Promise<Task[]> {
   const sb = supabase();
   const m = await sb.rpc("materialize_routines", { p_date: date });
   if (m.error) throw m.error;
-  let res = await sb.from("tasks").select(TASK_COLS_COURSE).eq("task_date", date).eq("skipped", false).order("created_at");
+  let res = await sb.from("tasks").select(TASK_COLS_WB).eq("task_date", date).eq("skipped", false).order("created_at");
+  if (isMissingColumn(res.error)) res = await sb.from("tasks").select(TASK_COLS_COURSE).eq("task_date", date).eq("skipped", false).order("created_at");
   if (isMissingColumn(res.error)) res = await sb.from("tasks").select(TASK_COLS).eq("task_date", date).eq("skipped", false).order("created_at");
   if (isMissingColumn(res.error)) res = await sb.from("tasks").select(TASK_COLS_OLD).eq("task_date", date).eq("skipped", false).order("created_at");
   if (res.error) throw res.error;
@@ -127,20 +148,31 @@ export async function saveDay(date: string, patch: Partial<PlannerDay>): Promise
 
 const ROUTINE_COLS: string = "id, title, subject, weekdays, active";
 const ROUTINE_COLS_COURSE: string = "id, title, subject, weekdays, active, course_id";
+const ROUTINE_COLS_WB: string = "id, title, subject, weekdays, active, course_id, workbook_id, wb_mode, wb_amount";
 const normalizeRoutine = (r: Routine): Routine => ({ ...r, subject: normalizeSubject(r.subject), course_id: r.course_id ?? null });
 
 export async function listRoutines(): Promise<Routine[]> {
   const sb = supabase();
-  let res = await sb.from("routines").select(ROUTINE_COLS_COURSE).order("created_at");
+  let res = await sb.from("routines").select(ROUTINE_COLS_WB).order("created_at");
+  // 13을 실행하기 전 DB: 문제집 열 없이
+  if (isMissingColumn(res.error)) res = await sb.from("routines").select(ROUTINE_COLS_COURSE).order("created_at");
   // 12를 실행하기 전 DB: 커리 열 없이
   if (isMissingColumn(res.error)) res = await sb.from("routines").select(ROUTINE_COLS).order("created_at");
   if (res.error) throw res.error;
   return (res.data as unknown as Routine[]).map(normalizeRoutine);
 }
 
-export async function addRoutine(title: string, subject: Subject | null, weekdays: number[], courseId: string | null = null): Promise<Routine> {
+export type RoutineWorkbook = { workbookId: string; mode: "problems" | "pages"; amount: number };
+
+export async function addRoutine(title: string, subject: Subject | null, weekdays: number[], courseId: string | null = null, wb: RoutineWorkbook | null = null): Promise<Routine> {
   const sb = supabase();
   const row = { title: title.trim(), subject, weekdays };
+  if (wb) {
+    // 문제집 루틴 — 과목은 서버(routines_workbook_guard)가 문제집 과목으로 맞춘다
+    const r = await sb.from("routines").insert({ ...row, workbook_id: wb.workbookId, wb_mode: wb.mode, wb_amount: wb.amount }).select(ROUTINE_COLS_WB).single();
+    if (r.error) throw r.error;
+    return normalizeRoutine(r.data as unknown as Routine);
+  }
   let res = courseId
     ? await sb.from("routines").insert({ ...row, course_id: courseId }).select(ROUTINE_COLS_COURSE).single()
     : await sb.from("routines").insert(row).select(ROUTINE_COLS).single();
