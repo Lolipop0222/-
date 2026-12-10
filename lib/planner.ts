@@ -26,11 +26,12 @@ export type Task = {
   wb_from?: number | null;
   wb_to?: number | null;
   wb_page_to?: number | null;
+  wb_page_from?: number | null;
   wb_graded?: boolean;
 };
 
 export type TaskExtra = { detail?: string | null; lecture?: boolean; courseId?: string | null };
-export type TaskPatch = Partial<Pick<Task, "title" | "subject" | "done" | "detail" | "lecture" | "course_id" | "wb_from" | "wb_to" | "wb_page_to" | "wb_graded">>;
+export type TaskPatch = Partial<Pick<Task, "title" | "subject" | "done" | "detail" | "lecture" | "course_id" | "wb_from" | "wb_to" | "wb_page_from" | "wb_page_to" | "wb_graded">>;
 
 /** course_id = 인강 커리 (12-lectures.sql) — 달면 이 루틴이 만드는 과제에 커리가 붙는다 */
 export type Routine = {
@@ -48,7 +49,8 @@ export type Routine = {
 export type PlannerDay = { comment: string; memo: string };
 
 // 06-subjects 조각 전 DB에는 detail·lecture 열이 없다 → 없으면 예전 열로 다시
-const TASK_COLS_WB: string = "id, task_date, title, subject, detail, lecture, done, routine_id, course_id, workbook_id, wb_mode, wb_amount, wb_from, wb_to, wb_page_to, wb_graded";
+const TASK_COLS_WB: string = "id, task_date, title, subject, detail, lecture, done, routine_id, course_id, workbook_id, wb_mode, wb_amount, wb_from, wb_to, wb_page_from, wb_page_to, wb_graded";
+const TASK_COLS_WB1: string = "id, task_date, title, subject, detail, lecture, done, routine_id, course_id, workbook_id, wb_mode, wb_amount, wb_from, wb_to, wb_page_to, wb_graded";
 const TASK_COLS_COURSE: string = "id, task_date, title, subject, detail, lecture, done, routine_id, course_id";
 const TASK_COLS: string = "id, task_date, title, subject, detail, lecture, done, routine_id";
 const TASK_COLS_OLD: string = "id, task_date, title, subject, done, routine_id";
@@ -82,6 +84,7 @@ export async function loadTasks(date: string): Promise<Task[]> {
   const m = await sb.rpc("materialize_routines", { p_date: date });
   if (m.error) throw m.error;
   let res = await sb.from("tasks").select(TASK_COLS_WB).eq("task_date", date).eq("skipped", false).order("created_at");
+  if (isMissingColumn(res.error)) res = await sb.from("tasks").select(TASK_COLS_WB1).eq("task_date", date).eq("skipped", false).order("created_at");
   if (isMissingColumn(res.error)) res = await sb.from("tasks").select(TASK_COLS_COURSE).eq("task_date", date).eq("skipped", false).order("created_at");
   if (isMissingColumn(res.error)) res = await sb.from("tasks").select(TASK_COLS).eq("task_date", date).eq("skipped", false).order("created_at");
   if (isMissingColumn(res.error)) res = await sb.from("tasks").select(TASK_COLS_OLD).eq("task_date", date).eq("skipped", false).order("created_at");
@@ -107,6 +110,13 @@ export async function addTask(date: string, title: string, subject: Subject | nu
 export async function updateTask(id: string, patch: TaskPatch): Promise<void> {
   const sb = supabase();
   let { error } = await sb.from("tasks").update(patch).eq("id", id);
+  if (isMissingColumn(error) && "wb_page_from" in patch) {
+    // 13을 다시 실행하기 전 DB: 쪽 시작 없이
+    const { wb_page_from: _p, ...rest } = patch;
+    void _p;
+    patch = rest;
+    ({ error } = await sb.from("tasks").update(patch).eq("id", id));
+  }
   if (isMissingColumn(error) && "course_id" in patch) {
     // 12를 실행하기 전 DB: 커리 없이
     const { course_id: _c, ...rest } = patch;

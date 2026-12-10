@@ -4,7 +4,8 @@
  * 오답 복습 (2026-12-10) — 사용자가 준 「플래너 앱 복습 알림 시스템 설계서」를 그대로 옮긴 것.
  *   · 복습 단위 = 문제 하나. 첫 풀이에서 △·×인 문제만 복습 항목이 된다(○는 만들지 않음).
  *   · 간격 사다리: 단계 0 = 1일 → 1 = 7일 → 2 = 21일 → 3 이상 = 앞 간격 × 2 (설계값). 하루 미만 간격은 없다.
- *     ○ = 한 단계 위(단계 2 이상에서 ○ 2번 연속이면 졸업), △ = 제자리(연속 성공 0), × = 단계 0(실패 수 +1, 3번이면 '개념부터 다시').
+ *     간격은 복습 설정에서 학생이 바꿀 수 있다(review_settings.intervals, 2026-12-10) — 목록 뒤는 마지막 간격 × 2, 졸업 단계 = 마지막 간격 단계.
+ *     ○ = 한 단계 위(마지막 간격 단계 이상에서 ○ 2번 연속이면 졸업), △ = 제자리(연속 성공 0), × = 단계 0(실패 수 +1, 3번이면 '개념부터 다시').
  *     같은 날 다시 풀면 기록만, 늦게 풀면 실제로 푼 날부터 계산.
  *   · 시험일 상한: 남은 일수 D에 r(D)를 곱함 (30일 이하 20%, 365일 7.5%, 사이는 로그 눈금) — 목표 시험은 내신·수능 중 켠 것의 가장 가까운 날.
  *     다음 복습일이 시험일을 넘으면 시험 전날로, 시험 14일 전부터는 졸업 못 한 항목을 모두 한 번 이상(마지막 점검).
@@ -50,13 +51,24 @@ export type ReviewItem = {
 
 export type Attempt = { workbook_id: string; number: number; kind: "first" | "review"; result: Result; step: number | null; duration_sec: number | null; day: string; cause: Cause | null };
 
-export type ReviewSettings = { daily_minutes: number; notify: boolean; notify_time: string; exam_school: boolean; exam_suneung: boolean };
-export const DEFAULT_SETTINGS: ReviewSettings = { daily_minutes: 40, notify: true, notify_time: "19:00", exam_school: true, exam_suneung: true };
+export type ReviewSettings = { daily_minutes: number; notify: boolean; notify_time: string; exam_school: boolean; exam_suneung: boolean; intervals: number[] };
+/** 설계서 간격 1·7·21일 */
+export const DEFAULT_INTERVALS = [1, 7, 21];
+export const DEFAULT_SETTINGS: ReviewSettings = { daily_minutes: 40, notify: true, notify_time: "19:00", exam_school: true, exam_suneung: true, intervals: DEFAULT_INTERVALS };
 
 // ───────────────────────── 간격 사다리 ─────────────────────────
 
-const BASE = [1, 7, 21]; // 일. 단계 3 이상은 앞 간격 × 2 (설계값)
-export const baseInterval = (step: number) => (step < 3 ? BASE[step] : 21 * 2 ** (step - 2));
+/** 학생이 정한 간격 (2026-12-10 사용자 요청). 1~8개, 각 1~365일, 늘어나는 순서 */
+export function cleanIntervals(v: unknown): number[] {
+  const a = Array.isArray(v) ? v.map(Number).filter((n) => Number.isInteger(n) && n >= 1 && n <= 365) : [];
+  const out = [...new Set(a)].sort((x, y) => x - y).slice(0, 8);
+  return out.length ? out : DEFAULT_INTERVALS;
+}
+/** 단계 → 간격(일). 목록 뒤는 마지막 간격 × 2 (설계서: 21일 뒤 ×2) */
+export const baseInterval = (step: number, iv: number[] = DEFAULT_INTERVALS) => (step < iv.length ? iv[step] : Math.min(3650, iv[iv.length - 1] * 2 ** (step - iv.length + 1)));
+/** 이 단계부터 ○ 2번 연속이면 졸업 (설계서: 마지막 간격 단계 = 단계 2) */
+export const gradStep = (iv: number[] = DEFAULT_INTERVALS) => iv.length - 1;
+export const intervalsText = (iv: number[]) => iv.map((d) => `${d}일`).join(" → ");
 
 /** 시험까지 남은 일수 D → 간격 상한 (설계서 5절 계산식) */
 export function capRatio(D: number): number {
@@ -131,11 +143,11 @@ export function dueLoad(items: ReviewItem[]): Map<number, number> {
 export type ItemPatch = Pick<ReviewItem, "step" | "ivl" | "due" | "last_reviewed" | "streak" | "lapses" | "state">;
 
 /** 재풀이 결과 → 항목의 새 상태. 같은 날 다시 푼 것이면 null (기록만) — 설계서 4절 의사 코드 */
-export function onReview(item: ReviewItem, result: Result, today: number, exam: Target | null, load: Map<number, number>): ItemPatch | null {
+export function onReview(item: ReviewItem, result: Result, today: number, exam: Target | null, load: Map<number, number>, iv: number[] = DEFAULT_INTERVALS): ItemPatch | null {
   if (item.last_reviewed && ymdToDay(item.last_reviewed) === today) return null;
   let { step, streak, lapses } = item;
   if (result === "o") {
-    if (step >= 2) {
+    if (step >= gradStep(iv)) {
       streak += 1;
       if (streak >= 2) return { step, ivl: item.ivl, due: item.due, last_reviewed: dayToYmd(today), streak, lapses, state: "graduated" };
     }
@@ -148,16 +160,48 @@ export function onReview(item: ReviewItem, result: Result, today: number, exam: 
     lapses += 1;
   }
   const cap = exam ? capDays(exam.day - today) : Infinity;
-  const days = Math.max(1, Math.min(baseInterval(step), cap));
+  const days = Math.max(1, Math.min(baseInterval(step, iv), cap));
   const due = spread(today + days, days, load, today, exam);
   return { step, ivl: days, due: dayToYmd(due), last_reviewed: dayToYmd(today), streak, lapses, state: "active" };
 }
 
-/** 첫 풀이에서 △·× → 단계 0, 1일 뒤 */
-export function firstDue(today: number, exam: Target | null): string {
-  let d = today + 1;
-  if (exam && d >= exam.day) d = today + 1; // 시험 전날이 오늘이면 그래도 내일(하루 이상 간격)
+/** 첫 풀이에서 △·× → 단계 0, 첫 간격 뒤 (시험 전날까지, 그래도 하루 이상) */
+export function firstDue(today: number, exam: Target | null, iv: number[] = DEFAULT_INTERVALS): string {
+  let d = today + iv[0];
+  if (exam && d >= exam.day) d = Math.max(today + 1, exam.day - 1);
   return dayToYmd(d);
+}
+
+/**
+ * 간격을 바꿨을 때 진행 중 항목의 다음 복습일을 새 간격으로 다시 잡는다 — 마지막으로 푼 날(없으면 만든 날) + 새 간격(시험 상한).
+ * 이미 지난 날이면 오늘로, 원래 밀려 있던 것은 그대로. 바뀐 것만 돌려준다.
+ */
+export function reschedule(items: ReviewItem[], today: number, exam: Target | null, iv: number[]): { id: string; ivl: number; due: string }[] {
+  const out: { id: string; ivl: number; due: string }[] = [];
+  for (const i of items) {
+    if (i.state !== "active") continue;
+    if (ymdToDay(i.due) < today) continue; // 이미 밀린 것은 그대로 (밀린 정도가 우선순위)
+    // 마지막으로 푼 날, 없으면 만든 날 (한국 날짜)
+    const from = i.last_reviewed ? ymdToDay(i.last_reviewed) : Math.floor((Date.parse(i.created_at) + 9 * 3_600_000) / 86_400_000);
+    const step = Math.min(i.step, iv.length + 3);
+    const cap = exam ? capDays(exam.day - from) : Infinity;
+    const days = Math.max(1, Math.min(baseInterval(step, iv), cap));
+    let due = Math.max(today, from + days);
+    if (exam && due >= exam.day) due = Math.max(today, exam.day - 1);
+    const ymd = dayToYmd(due);
+    if (ymd !== i.due || days !== i.ivl) out.push({ id: i.id, ivl: days, due: ymd });
+  }
+  return out;
+}
+
+export async function applyReschedule(list: { id: string; ivl: number; due: string }[]): Promise<void> {
+  for (let i = 0; i < list.length; i += 20) {
+    const part = list.slice(i, i + 20);
+    const res = await Promise.all(part.map((x) => supabase().from("review_items").update({ ivl: x.ivl, due: x.due }).eq("id", x.id)));
+    const bad = res.find((r) => r.error);
+    if (bad?.error) throw bad.error;
+  }
+  notifyWorkbooks();
 }
 
 // ───────────────────────── 오늘의 복습 목록 ─────────────────────────
@@ -305,19 +349,30 @@ export async function loadAttempts(sinceYmd: string): Promise<Attempt[]> {
 }
 
 export async function loadSettings(): Promise<ReviewSettings> {
-  const { data, error } = await supabase().from("review_settings").select("daily_minutes, notify, notify_time, exam_school, exam_suneung").maybeSingle();
+  const cols = "daily_minutes, notify, notify_time, exam_school, exam_suneung";
+  let { data, error } = await supabase().from("review_settings").select(`${cols}, intervals`).maybeSingle();
+  // 13을 다시 실행하기 전 DB: 간격 열 없음 → 기본 간격
+  if (error && (error.code === "42703" || error.code === "PGRST204")) ({ data, error } = await supabase().from("review_settings").select(cols).maybeSingle());
   if (error) throw error;
   if (!data) return DEFAULT_SETTINGS;
-  const d = data as ReviewSettings;
-  return { ...d, notify_time: String(d.notify_time).slice(0, 5) };
+  const d = data as Partial<ReviewSettings> & ReviewSettings;
+  return { ...d, notify_time: String(d.notify_time).slice(0, 5), intervals: cleanIntervals(d.intervals) };
 }
 
-export async function saveSettings(s: ReviewSettings): Promise<void> {
-  const { error } = await supabase()
-    .from("review_settings")
-    .upsert({ ...s, updated_at: new Date().toISOString() }, { onConflict: "user_id" });
+/** 저장. 간격 열이 없는 DB면 간격 없이 저장하고 false (간격은 13을 다시 실행해야 저장됨) */
+export async function saveSettings(s: ReviewSettings): Promise<boolean> {
+  const row = { ...s, intervals: cleanIntervals(s.intervals), updated_at: new Date().toISOString() };
+  let { error } = await supabase().from("review_settings").upsert(row, { onConflict: "user_id" });
+  let ivSaved = true;
+  if (error && (error.code === "42703" || error.code === "PGRST204")) {
+    const { intervals: _i, ...rest } = row;
+    void _i;
+    ({ error } = await supabase().from("review_settings").upsert(rest, { onConflict: "user_id" }));
+    ivSaved = false;
+  }
   if (error) throw error;
   notifyWorkbooks();
+  return ivSaved;
 }
 
 export type Graded = { number: number; result: Result; cause: Cause | null };
@@ -329,24 +384,28 @@ export type Graded = { number: number; result: Result; cause: Cause | null };
 export async function finishTask(
   task: { id: string; workbook_id: string },
   wb: Workbook,
-  range: { from: number; to: number; pageTo: number | null },
+  range: { from: number | null; to: number | null; pageFrom: number | null; pageTo: number | null },
   graded: Graded[] | null,
   today: number,
   exam: Target | null,
   existing: ReviewItem[],
+  iv: number[] = DEFAULT_INTERVALS,
 ): Promise<void> {
   const sb = supabase();
-  const { error } = await sb
-    .from("tasks")
-    .update({ done: true, wb_from: range.from, wb_to: range.to, wb_page_to: range.pageTo, wb_graded: !!graded })
-    .eq("id", task.id);
+  const row = { done: true, wb_from: range.from, wb_to: range.to, wb_page_from: range.pageFrom, wb_page_to: range.pageTo, wb_graded: !!graded };
+  let { error } = await sb.from("tasks").update(row).eq("id", task.id);
+  if (error && (error.code === "42703" || error.code === "PGRST204")) {
+    const { wb_page_from: _p, ...rest } = row;
+    void _p;
+    ({ error } = await sb.from("tasks").update(rest).eq("id", task.id));
+  }
   if (error) throw error;
   if (graded && graded.length) {
     const unitFor = (n: number) => wb.units.find((u) => n >= u.problem_from && n <= u.problem_to)?.id ?? null;
     const have = new Set(existing.filter((i) => i.workbook_id === wb.id).map((i) => i.number));
     const items = graded
       .filter((g) => g.result !== "o" && !have.has(g.number))
-      .map((g) => ({ workbook_id: wb.id, number: g.number, unit_id: unitFor(g.number), step: 0, ivl: 1, due: firstDue(today, exam), first_result: g.result, cause: g.cause }));
+      .map((g) => ({ workbook_id: wb.id, number: g.number, unit_id: unitFor(g.number), step: 0, ivl: iv[0], due: firstDue(today, exam, iv), first_result: g.result, cause: g.cause }));
     if (items.length) {
       const r = await sb.from("review_items").insert(items);
       if (r.error) throw r.error;
@@ -362,16 +421,26 @@ export async function finishTask(
 
 /** 끝낸 과제를 다시 안 끝낸 것으로 (채점한 것은 범위를 남겨 둔다) */
 export async function undoTask(task: { id: string; wb_graded: boolean }): Promise<void> {
-  const patch = task.wb_graded ? { done: false } : { done: false, wb_from: null, wb_to: null, wb_page_to: null };
-  const { error } = await supabase().from("tasks").update(patch).eq("id", task.id);
+  const patch = task.wb_graded ? { done: false } : { done: false, wb_from: null, wb_to: null, wb_page_from: null, wb_page_to: null };
+  let { error } = await supabase().from("tasks").update(patch).eq("id", task.id);
+  if (error && (error.code === "42703" || error.code === "PGRST204")) ({ error } = await supabase().from("tasks").update({ done: false, ...(task.wb_graded ? {} : { wb_from: null, wb_to: null, wb_page_to: null }) }).eq("id", task.id));
   if (error) throw error;
   notifyWorkbooks();
 }
 
 /** 재풀이 결과 저장 → 새 상태 (같은 날이면 기록만) */
-export async function recordReview(item: ReviewItem, result: Result, cause: Cause | null, durationSec: number | null, today: number, exam: Target | null, load: Map<number, number>): Promise<ItemPatch | null> {
+export async function recordReview(
+  item: ReviewItem,
+  result: Result,
+  cause: Cause | null,
+  durationSec: number | null,
+  today: number,
+  exam: Target | null,
+  load: Map<number, number>,
+  iv: number[] = DEFAULT_INTERVALS,
+): Promise<ItemPatch | null> {
   const sb = supabase();
-  const patch = onReview(item, result, today, exam, load);
+  const patch = onReview(item, result, today, exam, load, iv);
   const a = await sb.from("review_attempts").insert({
     workbook_id: item.workbook_id,
     item_id: item.id,

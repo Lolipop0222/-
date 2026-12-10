@@ -27,7 +27,7 @@ const num = (v: string) => (v ? Number(v) : null);
 
 /**
  * 문제집 등록·고치기 (설계서 4.1의 Problem·Unit) — 간단히 "전체 문제 수"만, 또는 단원마다 문제 번호·쪽·해설 쪽·유형 태그.
- * 쪽을 모든 단원에 적으면 루틴을 "하루 N쪽"으로 정할 수 있다.
+ * 쪽은 선택 — 모든 단원에 적으면 쪽 진도 %를 보여 준다("하루 N쪽"은 쪽을 안 적어도 고를 수 있음).
  */
 export default function WorkbookForm({ wb, onDone, onCancel }: { wb: Workbook | null; onDone: (id: string) => void; onCancel: () => void }) {
   const auth = useAuth();
@@ -207,7 +207,7 @@ export default function WorkbookForm({ wb, onDone, onCancel }: { wb: Workbook | 
               </button>
             )}
             <p className="text-[11px] leading-relaxed text-faint">
-              쪽을 모든 단원에 적으면 루틴을 「하루 N쪽」으로도 정할 수 있어요. 해설 쪽은 복습할 때 답을 확인할 곳으로 보여 줘요. 유형 태그가 같은 문제는 다른 문제집이어도 복습할 때 떨어뜨려 섞어요.
+              쪽은 선택이에요 — 모든 단원에 적으면 쪽 진도(%)를 보여 주고, 「하루 N쪽」 분량이 마지막 쪽에서 멈춰요. 쪽과 문제 번호는 서로 짐작하지 않아요. 해설 쪽은 복습할 때 답을 확인할 곳으로 보여 줘요. 유형 태그가 같은 문제는 다른 문제집이어도 복습할 때 떨어뜨려 섞어요.
             </p>
           </div>
         )}

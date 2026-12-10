@@ -11,7 +11,7 @@ import WorkbookForm from "@/components/workbooks/WorkbookForm";
 import { dayToYmd, mdOf, ymdToDay } from "@/lib/lectures";
 import { SUBJECT_COLOR } from "@/lib/subjects";
 import { useReview } from "@/lib/useReview";
-import { planOf, planText, progressOf, totalProblems, type WbTask } from "@/lib/workbooks";
+import { bookProgress, planOf, planText, type WbTask } from "@/lib/workbooks";
 
 type View = { kind: "list" } | { kind: "book"; id: string } | { kind: "new" } | { kind: "edit"; id: string };
 
@@ -26,7 +26,7 @@ const viewUrl = (v: View) => (v.kind === "list" ? window.location.pathname : v.k
 
 /**
  * 문제집 (2026-12-10, supabase/parts/13-workbooks.sql) — 문제집을 등록하고 데일리 루틴에 달면 "하루 N문제/N쪽"이
- * 이어서 풀기로 플래너에 들어간다. 다 풀고 채점하면 △·×가 복습 사다리(1·7·21일 …)에 올라 /review에 나온다.
+ * 이어서 풀기로 플래너에 들어간다. 다 풀고 채점하면 △·×가 복습 사다리(기본 1·7·21일 …, 복습 설정에서 바꿈)에 올라 /review에 나온다.
  */
 export default function WorkbooksPage() {
   const rv = useReview();
@@ -88,6 +88,7 @@ export default function WorkbooksPage() {
       items={d.items}
       today={d.today}
       exam={d.exam}
+      intervals={d.settings.intervals}
       onClose={() => setGrading(null)}
       onDone={() => setGrading(null)}
     />
@@ -205,7 +206,7 @@ export default function WorkbooksPage() {
                 <BookOpen size={28} className="mx-auto text-faint" />
                 <p className="mt-2 text-[14px] font-semibold">아직 등록한 문제집이 없어요</p>
                 <p className="mt-1 text-[12px] leading-relaxed text-muted">
-                  문제집을 등록하고 데일리 루틴에 달면 「하루 10문제」처럼 날마다 이어서 풀 분량이 플래너에 들어가요. 다 풀고 채점하면 틀린 문제를 1일·7일·21일 뒤에 다시 풀게 해 줘요.
+                  문제집을 등록하고 데일리 루틴에 달면 「하루 10문제」처럼 날마다 이어서 풀 분량이 플래너에 들어가요. 다 풀고 채점하면 틀린 문제를 정해 둔 주기(기본 1일·7일·21일)로 다시 풀게 해 줘요.
                 </p>
                 <button onClick={() => go({ kind: "new" })} className="mt-3 h-11 w-full rounded-xl bg-accent text-[14px] font-bold text-bg">
                   문제집 등록
@@ -214,9 +215,7 @@ export default function WorkbooksPage() {
             ) : (
               <ul className="space-y-2.5">
                 {active.map((wb) => {
-                  const total = totalProblems(wb);
-                  const pr = progressOf(wb, d.tasks);
-                  const pct = total ? Math.round((pr.doneCount / total) * 100) : 0;
+                  const { pct, text: progText } = bookProgress(wb, d.tasks);
                   const its = d.items.filter((i) => i.workbook_id === wb.id);
                   const live = its.filter((i) => i.state === "active").length;
                   const grad = its.filter((i) => i.state === "graduated").length;
@@ -233,9 +232,7 @@ export default function WorkbooksPage() {
                           <div className="h-full rounded-full" style={{ width: `${pct}%`, background: SUBJECT_COLOR[wb.subject] }} />
                         </div>
                         <p className="num mt-1.5 flex flex-wrap gap-x-2 text-[12px] text-muted">
-                          <span>
-                            {pr.doneCount}/{total}문제
-                          </span>
+                          <span>{progText}</span>
                           {(live > 0 || grad > 0) && (
                             <span>
                               · 복습 {live}

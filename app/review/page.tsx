@@ -6,11 +6,11 @@ import { BookOpen, Check, Settings2, TriangleAlert } from "lucide-react";
 import { AppLoader } from "@/components/BrandLoader";
 import { Card, ErrorText, SubHeader } from "@/components/ui";
 import { dayToYmd } from "@/lib/lectures";
-import { CAUSES, RESULT_MARK, RESULT_NAME, recordReview, setItemCause, type Cause, type QueueItem, type Result } from "@/lib/review";
+import { CAUSES, RESULT_MARK, RESULT_NAME, gradStep, intervalsText, recordReview, setItemCause, type Cause, type QueueItem, type Result } from "@/lib/review";
 import { SUBJECT_COLOR, type RankedSubject } from "@/lib/subjects";
 import { koreanError } from "@/lib/supabase";
 import { useReview } from "@/lib/useReview";
-import { halveToday, pageOf, unitOf } from "@/lib/workbooks";
+import { halveToday, unitOf } from "@/lib/workbooks";
 
 /** 지금 시각 (이벤트 처리에서만 부른다) */
 const clock = () => Date.now();
@@ -71,7 +71,7 @@ export default function ReviewPage() {
     setError(null);
     const sec = phase.at ? (clock() - phase.at) / 1000 : null;
     try {
-      await recordReview(item, result, null, sec, d!.today, d!.exam, d!.load);
+      await recordReview(item, result, null, sec, d!.today, d!.exam, d!.load, d!.settings.intervals);
       setTally((t) => ({ ...t, [result]: t[result] + 1 }));
       setPhase({ kind: "answered", result, cause: null });
     } catch (e) {
@@ -97,7 +97,16 @@ export default function ReviewPage() {
   if (session && idx < session.length) {
     const item = session[idx];
     const unit = item.wb.units.find((u) => u.id === item.unit_id) ?? unitOf(item.wb, item.number);
-    const page = pageOf(item.wb, item.number);
+    // 쪽은 짐작하지 않고, 그 번호를 푼 날 적어 둔 쪽이 있으면 보여 준다
+    const solved = d!.tasks.find(
+      (t) => t.workbook_id === item.workbook_id && t.done && t.wb_from && t.wb_to && item.number >= t.wb_from && item.number <= t.wb_to && t.wb_page_to,
+    );
+    const page = solved
+      ? solved.wb_page_from && solved.wb_page_from !== solved.wb_page_to
+        ? `p.${solved.wb_page_from}~${solved.wb_page_to} 사이`
+        : `p.${solved.wb_page_to}`
+      : null;
+    const iv = d!.settings.intervals;
     const subjectLeft = session.slice(idx).filter((x) => x.subject === item.subject).length;
     return (
       <>
@@ -131,11 +140,13 @@ export default function ReviewPage() {
               <BookOpen size={15} /> {item.wb.title}
             </p>
             <p className="num mt-3 text-[44px] font-bold leading-none">{item.number}번</p>
-            {page && <p className="num mt-2 text-[16px] font-semibold text-muted">p.{page}</p>}
+            {page && <p className="num mt-2 text-[16px] font-semibold text-muted">{page}</p>}
             <div className="mt-4 flex flex-wrap justify-center gap-1.5 text-[11px]">
               {item.lastCheck && <span className="rounded-full bg-accent-soft px-2 py-0.5 font-semibold text-accent">마지막 점검</span>}
               {item.overdue >= 1 && <span className="rounded-full bg-warn-soft px-2 py-0.5 font-semibold text-warn">밀린 복습</span>}
-              {item.lapses >= 3 && <span className="rounded-full bg-danger-soft px-2 py-0.5 font-semibold text-danger">개념부터 다시 — 세 번 넘게 틀렸어요</span>}
+              {item.lapses >= 3 && (
+                <span className="rounded-full bg-danger-soft px-2 py-0.5 font-semibold text-danger">개념부터 다시 — 세 번 넘게 틀렸어요</span>
+              )}
               <span className="rounded-full bg-surface-2 px-2 py-0.5 text-muted">처음 {item.first_result ? RESULT_MARK[item.first_result] : "×"}</span>
             </div>
             {phase.kind === "ask" ? (
@@ -144,7 +155,15 @@ export default function ReviewPage() {
               <div className="mt-5 rounded-2xl bg-surface-2 px-4 py-3 text-left text-[13px] leading-relaxed">
                 <p className="font-semibold">
                   {RESULT_MARK[phase.result]} {RESULT_NAME[phase.result]}
-                  {phase.result === "o" ? (item.step >= 2 ? " — 한 번 더 맞히면 졸업이에요" : " — 다음 간격이 길어져요") : phase.result === "tri" ? " — 같은 간격으로 한 번 더" : " — 처음(1일)부터 다시"}
+                  {phase.result === "o"
+                    ? item.step >= gradStep(iv)
+                      ? item.streak >= 1
+                        ? " — 졸업! 이제 안 나와요"
+                        : " — 한 번 더 맞히면 졸업이에요"
+                      : " — 다음 간격이 길어져요"
+                    : phase.result === "tri"
+                      ? " — 같은 간격으로 한 번 더"
+                      : ` — 처음(${iv[0]}일)부터 다시`}
                 </p>
                 <p className="mt-1 text-muted">
                   단원: {unit?.name ?? "—"}
@@ -162,7 +181,11 @@ export default function ReviewPage() {
                   disabled={busy}
                   onClick={() => answer(item, r)}
                   className={`flex h-20 flex-col items-center justify-center rounded-2xl border text-[13px] font-semibold disabled:opacity-40 ${
-                    r === "o" ? "border-live bg-live-soft text-live" : r === "tri" ? "border-warn bg-warn-soft text-warn" : "border-danger bg-danger-soft text-danger"
+                    r === "o"
+                      ? "border-live bg-live-soft text-live"
+                      : r === "tri"
+                        ? "border-warn bg-warn-soft text-warn"
+                        : "border-danger bg-danger-soft text-danger"
                   }`}
                 >
                   <span className="text-[28px] leading-none">{RESULT_MARK[r]}</span>
@@ -245,7 +268,9 @@ export default function ReviewPage() {
             <p className="text-[14px] font-bold text-accent">
               마지막 점검 · {d.exam.name} D-{d.exam.day - d.today}
             </p>
-            <p className="mt-1 text-[12px] leading-relaxed text-muted">시험 14일 전부터는 복습 중인 문제를 날짜와 상관없이 한 번씩 모두 다시 풀어요. 아직 안 나온 것부터 먼저 나와요.</p>
+            <p className="mt-1 text-[12px] leading-relaxed text-muted">
+              시험 14일 전부터는 복습 중인 문제를 날짜와 상관없이 한 번씩 모두 다시 풀어요. 아직 안 나온 것부터 먼저 나와요.
+            </p>
           </Card>
         )}
         {q.catchUp && (
@@ -303,13 +328,18 @@ export default function ReviewPage() {
               </button>
             </>
           ) : (
-            <p className="mt-3 text-[13px] text-faint">{d.items.length ? "오늘 다시 풀 문제가 없어요. 내일 또 만나요!" : "문제집을 풀고 채점하면 틀린 문제가 여기 나와요."}</p>
+            <p className="mt-3 text-[13px] text-faint">
+              {d.items.length ? "오늘 다시 풀 문제가 없어요. 내일 또 만나요!" : "문제집을 풀고 채점하면 틀린 문제가 여기 나와요."}
+            </p>
           )}
         </Card>
         {error && <ErrorText>{error}</ErrorText>}
         <p className="text-center text-[11px] leading-relaxed text-faint">
-          ○ 막힘 없이 맞힘 → 간격이 길어져요(1일 → 7일 → 21일 → 42일…), 긴 간격에서 두 번 연속 ○면 졸업.
-          <br />△ 애매 → 같은 간격 한 번 더 · × 틀림 → 1일부터 다시
+          ○ 막힘 없이 맞힘 → 간격이 길어져요({intervalsText(d.settings.intervals)} …), 마지막 간격에서 두 번 연속 ○면 졸업.
+          <br />△ 애매 → 같은 간격 한 번 더 · × 틀림 → {d.settings.intervals[0]}일부터 다시 ·{" "}
+          <Link href="/review/settings" className="underline">
+            주기 바꾸기
+          </Link>
         </p>
       </div>
     </>

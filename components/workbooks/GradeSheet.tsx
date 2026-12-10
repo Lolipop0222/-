@@ -2,16 +2,20 @@
 
 import { useMemo, useState } from "react";
 import { X } from "lucide-react";
-import { CAUSES, RESULT_MARK, finishTask, type Cause, type Graded, type Result, type ReviewItem, type Target } from "@/lib/review";
+import { CAUSES, RESULT_MARK, finishTask, intervalsText, type Cause, type Graded, type Result, type ReviewItem, type Target } from "@/lib/review";
 import { koreanError } from "@/lib/supabase";
 import { SUBJECT_COLOR } from "@/lib/subjects";
-import { hasPages, pageOf, planOf, planText, problemNumbers, type WbTask, type Workbook } from "@/lib/workbooks";
+import { planOf, planText, problemNumbers, progressOf, type WbTask, type Workbook } from "@/lib/workbooks";
 
 const NEXT: Record<Result, Result> = { o: "x", x: "tri", tri: "o" };
 
+export type GradeResult = { wb_from: number | null; wb_to: number | null; wb_page_from: number | null; wb_page_to: number | null; wb_graded: boolean };
+
 /**
- * 하루 분량 채점 (설계서 2절) — 분량 안의 문제 번호가 뜨고 기본은 ○, 틀린 문제만 누른다(한 번 ×, 두 번 △, 세 번 ○).
- * ×·△에는 오답 원인(선택). 저장하면 과제가 끝나고 △·×는 내일 복습으로 들어간다. "채점은 나중에"는 푼 범위만 남김.
+ * 하루 분량 채점 (설계서 2절) — 푼 문제 번호가 뜨고 기본은 ○, 틀린 문제만 누른다(한 번 ×, 두 번 △, 세 번 ○).
+ * ×·△에는 오답 원인(선택). 저장하면 과제가 끝나고 △·×는 복습으로 들어간다. "채점은 나중에"는 푼 범위만 남김.
+ * 2026-12-10 고침 (사용자): 쪽 분량이면 쪽 안 문제 번호를 짐작하지 않고 학생이 적는다. 다 못 풀었으면("30문제 중 20문제")
+ *   어디까지 풀었는지만 적으면 그만큼만 끝낸 것으로 남고, 남은 것은 다음 분량으로 이어진다.
  */
 export default function GradeSheet({
   task,
@@ -20,47 +24,91 @@ export default function GradeSheet({
   items,
   today,
   exam,
+  intervals,
   onClose,
   onDone,
 }: {
-  task: Pick<WbTask, "id" | "done" | "wb_mode" | "wb_amount" | "wb_from" | "wb_to" | "wb_page_to" | "workbook_id" | "title">;
+  task: Pick<WbTask, "id" | "done" | "wb_mode" | "wb_amount" | "wb_from" | "wb_to" | "wb_page_from" | "wb_page_to" | "workbook_id" | "title">;
   wb: Workbook;
   tasks: WbTask[];
   items: ReviewItem[];
   today: number;
   exam: Target | null;
+  intervals: number[];
   onClose: () => void;
   /** 저장된 범위 — 플래너가 자기 목록에 바로 반영 */
-  onDone: (r: { wb_from: number; wb_to: number; wb_page_to: number | null; wb_graded: boolean }) => void;
+  onDone: (r: GradeResult) => void;
 }) {
   const plan = useMemo(() => planOf(wb, task, tasks), [wb, task, tasks]);
   const all = useMemo(() => problemNumbers(wb.units), [wb]);
-  const [from, setFrom] = useState(String(plan.from || all[0] || 1));
-  const [to, setTo] = useState(String(plan.to || all[0] || 1));
-  const pagesOn = task.wb_mode === "pages" && hasPages(wb);
+  const pagesMode = task.wb_mode === "pages";
+  const lastNo = useMemo(() => progressOf(wb, tasks, task.id).lastNo, [wb, tasks, task.id]);
+  /** 이미 끝낸 분량을 나중에 채점하는 중 */
+  const later = task.done;
+  const [partial, setPartial] = useState(false);
+  // 문제 번호: 문제 분량은 오늘 분량, 쪽 분량은 학생이 적는다 (시작만 지난번 다음 번호로 채워 둠)
+  const [from, setFrom] = useState(
+    plan.from ? String(plan.from) : pagesMode ? (all.find((n) => n > lastNo) ? String(all.find((n) => n > lastNo)) : "") : String(all[0] ?? 1),
+  );
+  const [to, setTo] = useState(plan.to ? String(plan.to) : "");
+  const [pageFrom, setPageFrom] = useState(plan.pageFrom ? String(plan.pageFrom) : "");
   const [pageTo, setPageTo] = useState(plan.pageTo ? String(plan.pageTo) : "");
   const [marks, setMarks] = useState<Map<number, Result>>(new Map());
   const [causes, setCauses] = useState<Map<number, Cause>>(new Map());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  function choose(p: boolean) {
+    setPartial(p);
+    if (pagesMode) setPageTo(p ? "" : plan.pageTo ? String(plan.pageTo) : "");
+    else setTo(p ? "" : plan.to ? String(plan.to) : "");
+  }
+
   const f = Number(from);
   const t = Number(to);
-  const valid = Number.isInteger(f) && Number.isInteger(t) && f >= 1 && t >= f;
-  const numbers = valid ? all.filter((n) => n >= f && n <= t).slice(0, 400) : [];
+  const hasNums = from !== "" && to !== "";
+  const numsOk = hasNums && Number.isInteger(f) && Number.isInteger(t) && f >= 1 && t >= f;
+  const numbers = numsOk ? all.filter((n) => n >= f && n <= t).slice(0, 400) : [];
+  const pf = Number(pageFrom);
+  const pt = Number(pageTo);
+  const hasPagesIn = pageFrom !== "" || pageTo !== "";
+  const pagesOk = !hasPagesIn || (pageFrom !== "" && pageTo !== "" && pf >= 1 && pt >= pf);
+  // 문제 분량은 번호가 있어야, 쪽 분량은 쪽이 있어야 저장
+  const rangeOk = pagesMode
+    ? pageFrom !== "" && pageTo !== "" && pagesOk && (!hasNums || (numsOk && numbers.length > 0))
+    : numsOk && numbers.length > 0 && pagesOk;
   const marked = numbers.filter((n) => (marks.get(n) ?? "o") !== "o");
   const count = (r: Result) => numbers.filter((n) => (marks.get(n) ?? "o") === r).length;
 
+  // 목표 대비
+  const goal = task.wb_amount;
+  const doneAmount = pagesMode ? (pagesOk && pageFrom && pageTo ? pt - pf + 1 : null) : numbers.length || null;
+  const leftText = (() => {
+    if (later || doneAmount === null) return null;
+    if (pagesMode) {
+      if (!plan.pageTo || !pageTo || pt >= plan.pageTo) return null;
+      return `남은 ${plan.pageTo - pt}쪽(p.${pt + 1}${plan.pageTo > pt + 1 ? `~${plan.pageTo}` : ""})은 다음 분량으로 이어져요`;
+    }
+    if (!plan.to || t >= plan.to) return null;
+    const rest = plan.numbers.filter((n) => n > t);
+    return rest.length ? `남은 ${rest.length}문제(${rest[0]}${rest.length > 1 ? `~${rest[rest.length - 1]}` : ""}번)는 다음 분량으로 이어져요` : null;
+  })();
+
   async function save(grade: boolean) {
-    if (!valid || numbers.length === 0 || busy) return;
+    if (!rangeOk || busy) return;
+    if (grade && numbers.length === 0) return;
     setBusy(true);
     setError(null);
     const graded: Graded[] | null = grade ? numbers.map((n) => ({ number: n, result: marks.get(n) ?? "o", cause: causes.get(n) ?? null })) : null;
-    const pt = pagesOn ? Number(pageTo) || null : pageOf(wb, numbers[numbers.length - 1]);
     try {
-      const range = { from: numbers[0], to: numbers[numbers.length - 1], pageTo: pt };
-      await finishTask({ id: task.id, workbook_id: wb.id }, wb, range, graded, today, exam, items);
-      onDone({ wb_from: range.from, wb_to: range.to, wb_page_to: range.pageTo, wb_graded: !!graded });
+      const range = {
+        from: numbers.length ? numbers[0] : null,
+        to: numbers.length ? numbers[numbers.length - 1] : null,
+        pageFrom: pageFrom ? pf : null,
+        pageTo: pageTo ? pt : null,
+      };
+      await finishTask({ id: task.id, workbook_id: wb.id }, wb, range, graded, today, exam, items, intervals);
+      onDone({ wb_from: range.from, wb_to: range.to, wb_page_from: range.pageFrom, wb_page_to: range.pageTo, wb_graded: !!graded });
     } catch (e) {
       setError(koreanError(e));
       setBusy(false);
@@ -81,7 +129,16 @@ export default function GradeSheet({
               <span className="size-2 shrink-0 rounded-full" style={{ background: SUBJECT_COLOR[wb.subject] }} />
               <span className="truncate">{wb.title} 채점</span>
             </p>
-            <p className="mt-0.5 text-[12px] text-muted">오늘 분량 {planText(plan, task.wb_mode)}</p>
+            <p className="mt-0.5 text-[12px] text-muted">
+              {later ? "푼 분량" : "오늘 분량"} {planText(plan, task.wb_mode)}
+              {!later && (
+                <span className="text-faint">
+                  {" "}
+                  · 목표 {goal}
+                  {pagesMode ? "쪽" : "문제"}
+                </span>
+              )}
+            </p>
           </div>
           <button aria-label="닫기" onClick={onClose} className="grid size-8 shrink-0 place-items-center rounded-full text-muted">
             <X size={20} />
@@ -89,53 +146,105 @@ export default function GradeSheet({
         </div>
 
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 pt-4">
+          {!later && (
+            <div className="grid grid-cols-2 gap-1 rounded-xl bg-surface-2 p-1" role="radiogroup" aria-label="오늘 분량">
+              {[
+                { p: false, label: "다 풀었어요" },
+                { p: true, label: "다 못 풀었어요" },
+              ].map((o) => (
+                <button
+                  type="button"
+                  key={o.label}
+                  role="radio"
+                  aria-checked={partial === o.p}
+                  onClick={() => choose(o.p)}
+                  className={`h-9 rounded-lg text-[13px] font-semibold ${partial === o.p ? "bg-surface text-text shadow-sm" : "text-muted"}`}
+                >
+                  {o.label}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {pagesMode && (
+            <div>
+              <p className="mb-1.5 text-[12px] font-medium text-muted">{partial ? "몇 쪽까지 풀었나요?" : "푼 쪽"}</p>
+              <div className="flex flex-wrap items-center gap-2 text-[14px]">
+                <span className="text-muted">p.</span>
+                <NumInput label="시작 쪽" value={pageFrom} onChange={setPageFrom} />
+                <span className="text-faint">~</span>
+                <NumInput label="끝 쪽" value={pageTo} onChange={setPageTo} autoFocus={partial} />
+              </div>
+              {!pagesOk && <p className="mt-1 text-[12px] text-danger">쪽을 확인해 주세요</p>}
+            </div>
+          )}
+
           <div>
-            <p className="mb-1.5 text-[12px] font-medium text-muted">실제로 푼 범위</p>
+            <p className="mb-1.5 text-[12px] font-medium text-muted">
+              {pagesMode ? (
+                <>
+                  푼 문제 번호 <span className="text-faint">— 채점하려면 적어 주세요</span>
+                </>
+              ) : partial ? (
+                "몇 번까지 풀었나요?"
+              ) : (
+                "푼 문제 번호"
+              )}
+            </p>
             <div className="flex flex-wrap items-center gap-2 text-[14px]">
               <NumInput label="시작 번호" value={from} onChange={setFrom} />
               <span className="text-faint">~</span>
-              <NumInput label="끝 번호" value={to} onChange={setTo} />
+              <NumInput label="끝 번호" value={to} onChange={setTo} autoFocus={partial && !pagesMode} />
               <span className="text-muted">번</span>
-              {pagesOn && (
-                <>
-                  <span className="ml-2 text-muted">p.</span>
-                  <NumInput label="끝 쪽" value={pageTo} onChange={setPageTo} />
-                  <span className="text-muted">까지</span>
-                </>
-              )}
             </div>
-            {!valid && <p className="mt-1 text-[12px] text-danger">번호를 확인해 주세요</p>}
-            {pagesOn && <p className="mt-1 text-[11px] text-faint">쪽마다 문제 수는 짐작이에요. 실제로 푼 번호로 고쳐 주세요.</p>}
+            {hasNums && !numsOk && <p className="mt-1 text-[12px] text-danger">번호를 확인해 주세요</p>}
+            {numsOk && numbers.length === 0 && <p className="mt-1 text-[12px] text-danger">이 문제집에 없는 번호예요</p>}
+            {pagesMode && lastNo > 0 && <p className="mt-1 text-[11px] text-faint">지난번엔 {lastNo}번까지 채점했어요. 개념·예제 문제는 빼고 적어도 돼요.</p>}
           </div>
 
-          <div>
-            <div className="mb-1.5 flex items-baseline justify-between gap-2">
-              <p className="text-[12px] font-medium text-muted">틀리거나 헷갈린 문제만 누르세요</p>
-              <p className="num shrink-0 text-[12px] text-muted">
-                ○ {count("o")} · △ {count("tri")} · × {count("x")}
+          {!later && doneAmount !== null && (
+            <p className={`rounded-xl px-3 py-2 text-[12px] leading-relaxed ${doneAmount < goal ? "bg-warn-soft text-warn" : "bg-surface-2 text-muted"}`}>
+              <span className="num font-bold">
+                {doneAmount}/{goal}
+                {pagesMode ? "쪽" : "문제"}
+              </span>
+              {doneAmount < goal ? ` — 목표의 ${Math.round((doneAmount / goal) * 100)}%` : doneAmount > goal ? " — 목표보다 더 풀었어요" : " — 목표 달성"}
+              {leftText && <span className="block">{leftText}</span>}
+            </p>
+          )}
+
+          {numbers.length > 0 && (
+            <div>
+              <div className="mb-1.5 flex items-baseline justify-between gap-2">
+                <p className="text-[12px] font-medium text-muted">틀리거나 헷갈린 문제만 누르세요</p>
+                <p className="num shrink-0 text-[12px] text-muted">
+                  ○ {count("o")} · △ {count("tri")} · × {count("x")}
+                </p>
+              </div>
+              <p className="mb-2 text-[11px] leading-relaxed text-faint">
+                한 번 누르면 × 실패(틀렸거나 해설을 봄), 두 번은 △ 애매(맞혔지만 오래 막히거나 찍음), 세 번은 ○로 돌아와요.
               </p>
+              <div className="grid grid-cols-6 gap-1.5">
+                {numbers.map((n) => {
+                  const r = marks.get(n) ?? "o";
+                  return (
+                    <button
+                      type="button"
+                      key={n}
+                      aria-label={`${n}번 ${RESULT_MARK[r]}`}
+                      onClick={() => setMarks((m) => new Map(m).set(n, NEXT[r]))}
+                      className={`num flex h-11 flex-col items-center justify-center rounded-lg border text-[13px] font-semibold leading-none ${
+                        r === "x" ? "border-danger bg-danger-soft text-danger" : r === "tri" ? "border-warn bg-warn-soft text-warn" : "border-line text-text"
+                      }`}
+                    >
+                      {n}
+                      <span className="mt-0.5 text-[11px]">{RESULT_MARK[r]}</span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-            <p className="mb-2 text-[11px] leading-relaxed text-faint">한 번 누르면 × 실패(틀렸거나 해설을 봄), 두 번은 △ 애매(맞혔지만 오래 막히거나 찍음), 세 번은 ○로 돌아와요.</p>
-            <div className="grid grid-cols-6 gap-1.5">
-              {numbers.map((n) => {
-                const r = marks.get(n) ?? "o";
-                return (
-                  <button
-                    type="button"
-                    key={n}
-                    aria-label={`${n}번 ${RESULT_MARK[r]}`}
-                    onClick={() => setMarks((m) => new Map(m).set(n, NEXT[r]))}
-                    className={`num flex h-11 flex-col items-center justify-center rounded-lg border text-[13px] font-semibold leading-none ${
-                      r === "x" ? "border-danger bg-danger-soft text-danger" : r === "tri" ? "border-warn bg-warn-soft text-warn" : "border-line text-text"
-                    }`}
-                  >
-                    {n}
-                    <span className="mt-0.5 text-[11px]">{RESULT_MARK[r]}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+          )}
 
           {marked.length > 0 && (
             <div>
@@ -177,17 +286,35 @@ export default function GradeSheet({
             </div>
           )}
           <p className="rounded-xl bg-surface-2 px-3 py-2 text-[12px] leading-relaxed text-muted">
-            채점해야 복습이 만들어져요. △·×는 내일부터 1일 → 7일 → 21일 간격으로 해설 없이 다시 풀게 돼요.
+            채점해야 복습이 만들어져요. △·×는 {intervalsText(intervals)} 간격으로 해설 없이 다시 풀게 돼요(복습 설정에서 바꿀 수 있어요).
           </p>
           {error && <p className="rounded-xl bg-danger-soft px-3 py-2 text-[13px] text-danger">{error}</p>}
         </div>
 
         <div className="grid grid-cols-[auto_1fr] gap-2 px-5 pt-3">
-          <button disabled={busy || !valid} onClick={() => save(false)} className="h-12 rounded-xl border border-line px-4 text-[13px] font-semibold text-muted disabled:opacity-40">
-            채점은 나중에
-          </button>
-          <button disabled={busy || !valid || numbers.length === 0} onClick={() => save(true)} className="h-12 rounded-xl bg-accent text-[14px] font-bold text-bg disabled:opacity-40">
-            {busy ? "저장 중…" : marked.length ? `채점 저장 · 복습 ${marked.length}문제` : "모두 ○ — 채점 저장"}
+          {!later ? (
+            <button
+              disabled={busy || !rangeOk}
+              onClick={() => save(false)}
+              className="h-12 rounded-xl border border-line px-4 text-[13px] font-semibold text-muted disabled:opacity-40"
+            >
+              채점은 나중에
+            </button>
+          ) : (
+            <span />
+          )}
+          <button
+            disabled={busy || !rangeOk || numbers.length === 0}
+            onClick={() => save(true)}
+            className="h-12 rounded-xl bg-accent text-[14px] font-bold text-bg disabled:opacity-40"
+          >
+            {busy
+              ? "저장 중…"
+              : numbers.length === 0
+                ? "번호를 적으면 채점할 수 있어요"
+                : marked.length
+                  ? `채점 저장 · 복습 ${marked.length}문제`
+                  : "모두 ○ — 채점 저장"}
           </button>
         </div>
       </div>
@@ -195,9 +322,11 @@ export default function GradeSheet({
   );
 }
 
-function NumInput({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+function NumInput({ label, value, onChange, autoFocus }: { label: string; value: string; onChange: (v: string) => void; autoFocus?: boolean }) {
   return (
     <input
+      key={autoFocus ? "f" : "n"}
+      autoFocus={autoFocus}
       aria-label={label}
       inputMode="numeric"
       value={value}

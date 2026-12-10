@@ -2,16 +2,15 @@
 
 import { Minus, Plus } from "lucide-react";
 import { SUBJECT_COLOR } from "@/lib/subjects";
-import { hasPages, type WbMode, type Workbook } from "@/lib/workbooks";
+import { type WbMode, type Workbook } from "@/lib/workbooks";
 
 export type WbChoice = { workbookId: string; mode: WbMode; amount: number };
 
 const LIMIT: Record<WbMode, number> = { problems: 300, pages: 50 };
 
-/** 루틴·과제에 문제집 달기 — 문제집 칩 → 하루 문제 수 / 쪽 수 (쪽은 모든 단원에 쪽을 적은 문제집만) */
+/** 루틴·과제에 문제집 달기 — 문제집 칩 → 하루 문제 수 / 쪽 수 (쪽은 쪽만 — 쪽 안 문제 번호는 짐작하지 않고 채점할 때 적는다) */
 export default function WbPicker({ workbooks, value, onChange }: { workbooks: Workbook[]; value: WbChoice | null; onChange: (v: WbChoice | null) => void }) {
   const wb = value ? workbooks.find((w) => w.id === value.workbookId) : null;
-  const pagesOk = !!wb && hasPages(wb);
   const setAmount = (n: number) => value && onChange({ ...value, amount: Math.max(1, Math.min(LIMIT[value.mode], n || 1)) });
   return (
     <div className="space-y-2">
@@ -23,7 +22,7 @@ export default function WbPicker({ workbooks, value, onChange }: { workbooks: Wo
               type="button"
               key={w.id}
               aria-pressed={on}
-              onClick={() => onChange(on ? null : { workbookId: w.id, mode: value?.mode === "pages" && hasPages(w) ? "pages" : "problems", amount: value?.amount ?? 10 })}
+              onClick={() => onChange(on ? null : { workbookId: w.id, mode: value?.mode ?? "problems", amount: value?.amount ?? 10 })}
               className={`flex max-w-[14rem] items-center gap-1 rounded-lg border px-2 py-1 text-[12px] font-semibold ${on ? "border-text bg-surface-2 text-text" : "border-line text-muted"}`}
             >
               <span className="size-1.5 shrink-0 rounded-full" style={{ background: SUBJECT_COLOR[w.subject] }} />
@@ -56,15 +55,14 @@ export default function WbPicker({ workbooks, value, onChange }: { workbooks: Wo
                 type="button"
                 key={m}
                 aria-pressed={value.mode === m}
-                disabled={m === "pages" && !pagesOk}
                 onClick={() => onChange({ ...value, mode: m, amount: Math.min(LIMIT[m], m === "pages" && value.mode !== "pages" ? Math.max(1, Math.min(value.amount, 4)) : value.amount) })}
-                className={`h-8 rounded-md px-3 disabled:opacity-35 ${value.mode === m ? "bg-accent text-bg" : "text-muted"}`}
+                className={`h-8 rounded-md px-3 ${value.mode === m ? "bg-accent text-bg" : "text-muted"}`}
               >
                 {m === "problems" ? "문제" : "쪽"}
               </button>
             ))}
           </div>
-          {!pagesOk && <p className="w-full text-[11px] text-faint">쪽 단위는 문제집의 모든 단원에 쪽을 적으면 고를 수 있어요.</p>}
+          {value.mode === "pages" && <p className="w-full text-[11px] text-faint">쪽으로 정하면 쪽만 이어서 나와요. 푼 문제 번호는 채점할 때 직접 적어요.</p>}
         </div>
       )}
     </div>

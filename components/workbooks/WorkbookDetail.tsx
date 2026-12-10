@@ -6,14 +6,23 @@ import { Archive, ArchiveRestore, ArrowLeft, BookOpen, Pause, Pencil, Play, Tras
 import { Badge, Card, ErrorText } from "@/components/ui";
 import WbPicker, { type WbChoice } from "@/components/workbooks/WbPicker";
 import { dayToYmd, mdOf, ymdToDay } from "@/lib/lectures";
-import { CAUSES, RESULT_MARK, baseInterval, setItemState, type ReviewItem } from "@/lib/review";
+import { CAUSES, RESULT_MARK, baseInterval, intervalsText, setItemState, type ReviewItem } from "@/lib/review";
 import { SUBJECT_COLOR } from "@/lib/subjects";
 import { koreanError } from "@/lib/supabase";
 import type { ReviewData } from "@/lib/useReview";
-import { addWbTask, deleteWorkbook, planOf, planText, progressOf, setWorkbookArchived, totalProblems, unitOf, type WbTask, type Workbook } from "@/lib/workbooks";
-
-/** 복습 단계 이름 — 다음 간격으로 부른다 */
-const stepName = (s: number) => (s === 0 ? "1일" : s === 1 ? "7일" : s === 2 ? "21일" : `${baseInterval(s)}일`);
+import {
+  achieved,
+  achievedText,
+  addWbTask,
+  bookProgress,
+  deleteWorkbook,
+  planOf,
+  planText,
+  setWorkbookArchived,
+  unitOf,
+  type WbTask,
+  type Workbook,
+} from "@/lib/workbooks";
 
 /**
  * 문제집 하나 — 진도, 오늘 분량, 복습 단계 분포, 오답 목록(잠시 빼기), 푼 기록(채점), 관리.
@@ -35,9 +44,10 @@ export default function WorkbookDetail({
   const todayYmd = dayToYmd(today);
   const tasks = useMemo(() => data.tasks.filter((t) => t.workbook_id === wb.id), [data.tasks, wb.id]);
   const items = useMemo(() => data.items.filter((i) => i.workbook_id === wb.id).sort((a, b) => a.number - b.number), [data.items, wb.id]);
-  const total = totalProblems(wb);
-  const pr = progressOf(wb, data.tasks);
-  const pct = total ? Math.round((pr.doneCount / total) * 100) : 0;
+  const iv = data.settings.intervals;
+  /** 복습 단계 이름 — 다음 간격으로 부른다 */
+  const stepName = (s: number) => `${baseInterval(s, iv)}일`;
+  const { pct, text: progText, pr } = bookProgress(wb, data.tasks);
   const todayTasks = tasks.filter((t) => t.task_date === todayYmd);
   const [add, setAdd] = useState<WbChoice | null>(null);
   const [busy, setBusy] = useState(false);
@@ -48,7 +58,8 @@ export default function WorkbookDetail({
   const active = items.filter((i) => i.state === "active");
   const graduated = items.filter((i) => i.state === "graduated").length;
   const suspended = items.filter((i) => i.state === "suspended").length;
-  const steps = [0, 1, 2, 3].map((s) => active.filter((i) => (s === 3 ? i.step >= 3 : i.step === s)).length);
+  const L = iv.length;
+  const steps = Array.from({ length: L + 1 }, (_, s) => active.filter((i) => (s === L ? i.step >= L : i.step === s)).length);
   const maxStep = Math.max(1, ...steps, graduated);
   const causeCount = CAUSES.map((c) => ({ ...c, n: items.filter((i) => i.cause === c.key).length })).filter((c) => c.n > 0);
   const graded = tasks.filter((t) => t.done && t.wb_graded && t.wb_from && t.wb_to);
@@ -73,14 +84,24 @@ export default function WorkbookDetail({
   return (
     <>
       <header className="sticky top-0 z-30 flex h-[calc(3.5rem+env(safe-area-inset-top))] items-center gap-1 bg-bg/90 px-2 pt-[env(safe-area-inset-top)] backdrop-blur-lg">
-        <button type="button" onClick={onBack} aria-label="뒤로" className="grid size-10 shrink-0 place-items-center rounded-full text-muted active:bg-surface-2">
+        <button
+          type="button"
+          onClick={onBack}
+          aria-label="뒤로"
+          className="grid size-10 shrink-0 place-items-center rounded-full text-muted active:bg-surface-2"
+        >
           <ArrowLeft size={22} />
         </button>
         <h1 className="flex min-w-0 flex-1 items-center gap-1.5 text-[17px] font-semibold">
           <span className="size-2 shrink-0 rounded-full" style={{ background: SUBJECT_COLOR[wb.subject] }} />
           <span className="truncate">{wb.title}</span>
         </h1>
-        <button type="button" onClick={onEdit} aria-label="문제집 고치기" className="grid size-10 shrink-0 place-items-center rounded-full text-muted active:bg-surface-2">
+        <button
+          type="button"
+          onClick={onEdit}
+          aria-label="문제집 고치기"
+          className="grid size-10 shrink-0 place-items-center rounded-full text-muted active:bg-surface-2"
+        >
           <Pencil size={18} />
         </button>
       </header>
@@ -96,15 +117,16 @@ export default function WorkbookDetail({
             {wb.archived && <Badge>보관함</Badge>}
           </div>
           <p className="num mt-1 text-[28px] font-bold leading-tight">
-            {pct}% <span className="text-[14px] font-semibold text-muted">· {pr.doneCount}/{total}문제</span>
+            {pct}% <span className="text-[14px] font-semibold text-muted">· {progText}</span>
           </p>
           <div className="mt-2 h-2 overflow-hidden rounded-full bg-surface-2">
             <div className="h-full rounded-full" style={{ width: `${pct}%`, background: SUBJECT_COLOR[wb.subject] }} />
           </div>
           <p className="mt-2 text-[12px] text-muted">
-            {pr.lastNo ? `${pr.lastNo}번까지 풀었어요` : "아직 푼 분량이 없어요"}
-            {pr.lastNo && pr.lastPage ? ` · p.${pr.lastPage}` : ""}
-            {pr.lastNo ? ` · 현재 단원 ${unitOf(wb, pr.lastNo)?.name ?? ""}` : ""}
+            {pr.lastNo || pr.lastPage
+              ? [pr.lastPage ? `p.${pr.lastPage}까지` : null, pr.lastNo ? `${pr.lastNo}번까지` : null].filter(Boolean).join(" · ") + " 풀었어요"
+              : "아직 푼 분량이 없어요"}
+            {pr.lastNo && unitOf(wb, pr.lastNo) ? ` · 현재 단원 ${unitOf(wb, pr.lastNo)!.name}` : ""}
           </p>
         </Card>
 
@@ -117,10 +139,13 @@ export default function WorkbookDetail({
             <ul className="space-y-1.5">
               {todayTasks.map((t) => (
                 <li key={t.id} className="flex items-center gap-2 text-[14px]">
-                  <span className={`num min-w-0 flex-1 truncate ${t.done ? "text-faint line-through" : "font-semibold"}`}>{planText(planOf(wb, t, data.tasks), t.wb_mode)}</span>
+                  <span className={`num min-w-0 flex-1 truncate ${t.done ? "text-faint line-through" : "font-semibold"}`}>
+                    {planText(planOf(wb, t, data.tasks), t.wb_mode)}
+                  </span>
+                  <Achieved wb={wb} t={t} />
                   {!t.done ? (
                     <button onClick={() => onGrade(t)} className="shrink-0 rounded-lg bg-accent px-2.5 py-1 text-[12px] font-bold text-bg">
-                      다 풀었어요
+                      끝내기
                     </button>
                   ) : !t.wb_graded ? (
                     <button onClick={() => onGrade(t)} className="shrink-0 rounded-lg bg-warn-soft px-2.5 py-1 text-[12px] font-bold text-warn">
@@ -155,10 +180,16 @@ export default function WorkbookDetail({
                 </div>
               ) : (
                 <div className="flex gap-2">
-                  <button onClick={() => setAdd({ workbookId: wb.id, mode: "problems", amount: 10 })} className="h-9 flex-1 rounded-xl border border-line text-[13px] font-semibold text-muted">
+                  <button
+                    onClick={() => setAdd({ workbookId: wb.id, mode: "problems", amount: 10 })}
+                    className="h-9 flex-1 rounded-xl border border-line text-[13px] font-semibold text-muted"
+                  >
                     + 오늘 분량 추가
                   </button>
-                  <Link href="/planner/routines" className="flex h-9 flex-1 items-center justify-center rounded-xl border border-line text-[13px] font-semibold text-muted">
+                  <Link
+                    href="/planner/routines"
+                    className="flex h-9 flex-1 items-center justify-center rounded-xl border border-line text-[13px] font-semibold text-muted"
+                  >
                     루틴에 달기
                   </Link>
                 </div>
@@ -177,16 +208,20 @@ export default function WorkbookDetail({
             </p>
           </div>
           {items.length === 0 ? (
-            <p className="text-[12px] leading-relaxed text-faint">채점할 때 △·×를 표시한 문제가 여기 쌓이고, 1일 → 7일 → 21일 뒤에 다시 나와요.</p>
+            <p className="text-[12px] leading-relaxed text-faint">채점할 때 △·×를 표시한 문제가 여기 쌓이고, {intervalsText(iv)} 뒤에 다시 나와요.</p>
           ) : (
             <>
               <div className="flex h-28 items-end gap-2">
-                {[...steps.map((n, s) => ({ n, label: s === 3 ? "장기" : stepName(s) })), { n: graduated, label: "졸업" }].map((b, i) => (
+                {[...steps.map((n, s) => ({ n, label: s === L ? "장기" : stepName(s) })), { n: graduated, label: "졸업" }].map((b, i, arr) => (
                   <div key={i} className="flex flex-1 flex-col items-center gap-1">
                     <span className="num text-[12px] font-semibold">{b.n}</span>
                     <div
-                      className={`w-full rounded-t-md ${i === 4 ? "bg-live" : ""}`}
-                      style={{ height: `${Math.max(3, (b.n / maxStep) * 72)}px`, background: i === 4 ? undefined : SUBJECT_COLOR[wb.subject], opacity: i === 4 ? 1 : 0.45 + i * 0.18 }}
+                      className={`w-full rounded-t-md ${i === arr.length - 1 ? "bg-live" : ""}`}
+                      style={{
+                        height: `${Math.max(3, (b.n / maxStep) * 72)}px`,
+                        background: i === arr.length - 1 ? undefined : SUBJECT_COLOR[wb.subject],
+                        opacity: i === arr.length - 1 ? 1 : 0.45 + (i / Math.max(1, arr.length - 2)) * 0.55,
+                      }}
                     />
                     <span className="text-[11px] text-muted">{b.label}</span>
                   </div>
@@ -210,7 +245,7 @@ export default function WorkbookDetail({
             <p className="mb-2 text-[14px] font-bold">복습 문제</p>
             <ul className="divide-y divide-line">
               {shown.map((i) => (
-                <ItemRow key={i.id} item={i} wb={wb} today={today} busy={busy} onState={(st) => run(() => setItemState(i.id, st))} />
+                <ItemRow key={i.id} item={i} wb={wb} today={today} iv={iv} busy={busy} onState={(st) => run(() => setItemState(i.id, st))} />
               ))}
             </ul>
             {(items.length > shown.length || showAll) && (
@@ -234,6 +269,7 @@ export default function WorkbookDetail({
                   <li key={t.id} className="flex items-center gap-2 py-2 text-[13px]">
                     <span className="w-16 shrink-0 text-muted">{mdOf(ymdToDay(t.task_date))}</span>
                     <span className="num min-w-0 flex-1 truncate">{planText(planOf(wb, t, data.tasks), t.wb_mode)}</span>
+                    <Achieved wb={wb} t={t} />
                     {t.wb_graded ? (
                       <span className="shrink-0 text-[12px] text-faint">채점함</span>
                     ) : today - ymdToDay(t.task_date) <= 7 ? (
@@ -283,6 +319,13 @@ export default function WorkbookDetail({
   );
 }
 
+/** 목표 대비 — 덜 풀었으면 "20/30문제"를 주황으로 */
+function Achieved({ wb, t }: { wb: Workbook; t: WbTask }) {
+  const a = achievedText(achieved(wb, t));
+  if (!a) return null;
+  return <span className={`num shrink-0 text-[12px] font-semibold ${a.short ? "text-warn" : "text-faint"}`}>{a.text}</span>;
+}
+
 function countIn(wb: Workbook, t: WbTask): number {
   let n = 0;
   for (const u of wb.units) {
@@ -293,7 +336,21 @@ function countIn(wb: Workbook, t: WbTask): number {
   return n;
 }
 
-function ItemRow({ item, wb, today, busy, onState }: { item: ReviewItem; wb: Workbook; today: number; busy: boolean; onState: (s: ReviewItem["state"]) => void }) {
+function ItemRow({
+  item,
+  wb,
+  today,
+  iv,
+  busy,
+  onState,
+}: {
+  item: ReviewItem;
+  wb: Workbook;
+  today: number;
+  iv: number[];
+  busy: boolean;
+  onState: (s: ReviewItem["state"]) => void;
+}) {
   const due = ymdToDay(item.due);
   const unit = wb.units.find((u) => u.id === item.unit_id) ?? unitOf(wb, item.number);
   const cause = CAUSES.find((c) => c.key === item.cause)?.label;
@@ -312,7 +369,7 @@ function ItemRow({ item, wb, today, busy, onState }: { item: ReviewItem; wb: Wor
             ? "졸업"
             : item.state === "suspended"
               ? "잠시 뺌"
-              : `${stepName(item.step)} 단계 · ${due <= today ? (due < today ? `${today - due}일 밀림` : "오늘") : `${mdOf(due)}`}`}
+              : `${baseInterval(item.step, iv)}일 단계 · ${due <= today ? (due < today ? `${today - due}일 밀림` : "오늘") : `${mdOf(due)}`}`}
           {item.lapses >= 3 && <span className="ml-1 font-semibold text-danger">개념부터 다시</span>}
         </p>
       </div>

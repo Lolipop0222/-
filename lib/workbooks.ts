@@ -3,7 +3,8 @@
 /**
  * 문제집 (2026-12-10, supabase/parts/13-workbooks.sql) — 목차(단원)·단원별 문제 번호/쪽 범위·해설 쪽.
  * 루틴에 문제집과 하루 분량(문제 수 또는 쪽 수)을 달면 그 루틴의 과제가 "이어서 풀기"로 범위를 정한다:
- *   다음 분량 = 지금까지 끝낸 곳(끝낸 과제의 wb_to·wb_page_to 중 가장 뒤) 다음부터.
+ *   다음 분량 = 지금까지 끝낸 곳(끝낸 과제의 wb_to·wb_page_to 중 가장 뒤) 다음부터. 덜 풀었으면(30문제 중 20문제) 푼 곳까지만 남기고 나머지는 다음 분량으로.
+ *   쪽 분량은 쪽만 — 쪽 안의 문제 번호는 짐작하지 않고 채점할 때 학생이 적는다.
  *   과제를 끝내면 실제로 푼 범위를 과제에 남기고(wb_from~wb_to), 채점(문제별 ○△×)을 하면 복습이 생긴다(lib/review.ts).
  */
 
@@ -49,6 +50,8 @@ export type WbTask = {
   wb_from: number | null;
   wb_to: number | null;
   wb_page_to: number | null;
+  /** 실제로 푼 쪽의 시작 (13을 다시 실행하기 전 DB엔 없음) */
+  wb_page_from?: number | null;
   wb_graded: boolean;
 };
 
@@ -66,7 +69,9 @@ export function isWorkbooksMissing(e: unknown): boolean {
 
 const WB_COLS = "id, title, subject, detail, archived, created_at";
 const UNIT_COLS = "id, workbook_id, ord, name, problem_from, problem_to, page_from, page_to, answer_page, topic_tag";
-export const WB_TASK_COLS = "id, task_date, title, done, workbook_id, wb_mode, wb_amount, wb_from, wb_to, wb_page_to, wb_graded";
+export const WB_TASK_COLS = "id, task_date, title, done, workbook_id, wb_mode, wb_amount, wb_from, wb_to, wb_page_from, wb_page_to, wb_graded";
+/** wb_page_from 열을 더하기 전(13 첫 버전) DB */
+const WB_TASK_COLS_V1 = "id, task_date, title, done, workbook_id, wb_mode, wb_amount, wb_from, wb_to, wb_page_to, wb_graded";
 
 export async function loadWorkbooks(): Promise<Workbook[]> {
   const sb = supabase();
@@ -83,9 +88,11 @@ export async function loadWorkbooks(): Promise<Workbook[]> {
 
 /** 문제집이 달린 모든 과제 (진도·채점할 분량) */
 export async function loadWbTasks(): Promise<WbTask[]> {
-  const { data, error } = await supabase().from("tasks").select(WB_TASK_COLS).not("workbook_id", "is", null).eq("skipped", false).order("task_date");
+  const q = (cols: string) => supabase().from("tasks").select(cols).not("workbook_id", "is", null).eq("skipped", false).order("task_date");
+  let { data, error } = await q(WB_TASK_COLS);
+  if (error && (error.code === "42703" || error.code === "PGRST204")) ({ data, error } = await q(WB_TASK_COLS_V1));
   if (error) throw error;
-  return (data ?? []) as WbTask[];
+  return (data ?? []) as unknown as WbTask[];
 }
 
 export type WorkbookInput = { title: string; subject: RankedSubject; detail: string | null; units: Unit[] };
@@ -175,25 +182,14 @@ export function problemNumbers(units: Unit[]): number[] {
 }
 
 export const totalProblems = (wb: Workbook) => problemNumbers(wb.units).length;
+/** 단원에 적힌 쪽 (모든 단원에 적었을 때만 쪽 진도 %를 낸다) */
 export const hasPages = (wb: Workbook) => wb.units.length > 0 && wb.units.every((u) => u.page_from && u.page_to);
+export const firstPage = (wb: Workbook) => Math.min(...wb.units.map((u) => u.page_from ?? Infinity).filter(Number.isFinite), Infinity);
+export const lastPageOf = (wb: Workbook) => Math.max(0, ...wb.units.map((u) => u.page_to ?? 0));
 export const unitOf = (wb: Workbook, n: number) => wb.units.find((u) => n >= u.problem_from && n <= u.problem_to) ?? null;
 
-/** 문제가 있는 쪽 (단원의 쪽 범위에 문제를 고르게 나눠 짐작) */
-export function pageOf(wb: Workbook, n: number): number | null {
-  const u = unitOf(wb, n);
-  if (!u || !u.page_from || !u.page_to) return null;
-  const span = u.problem_to - u.problem_from + 1;
-  const pages = u.page_to - u.page_from + 1;
-  return u.page_from + Math.min(pages - 1, Math.floor(((n - u.problem_from) * pages) / span));
-}
-
-/** 그 쪽들에 있는 문제 (짐작) */
-function problemsOnPages(wb: Workbook, from: number, to: number): number[] {
-  return problemNumbers(wb.units).filter((n) => {
-    const p = pageOf(wb, n);
-    return p !== null && p >= from && p <= to;
-  });
-}
+// 쪽 ↔ 문제 번호는 짐작하지 않는다 (2026-12-10 사용자: "개념 문제들이 있어서 함부로 짐작 못 해").
+// 쪽 분량은 쪽만, 문제 번호는 학생이 채점할 때 직접 적는다.
 
 export type Progress = { lastNo: number; lastPage: number | null; doneCount: number };
 
@@ -208,40 +204,87 @@ export function progressOf(wb: Workbook, tasks: WbTask[], except?: string): Prog
   }
   const nums = problemNumbers(wb.units);
   const doneCount = nums.filter((n) => n <= lastNo).length;
-  if (lastPage === null && lastNo > 0) lastPage = pageOf(wb, lastNo);
   return { lastNo, lastPage, doneCount };
 }
 
-export type Plan = { from: number; to: number; numbers: number[]; pageFrom: number | null; pageTo: number | null; finished: boolean };
-
-/** 이 과제가 풀 범위. 끝낸 과제는 남겨 둔 범위, 아니면 지금 진도 다음부터 분량만큼 */
-export function planOf(wb: Workbook, task: Pick<WbTask, "id" | "done" | "wb_mode" | "wb_amount" | "wb_from" | "wb_to" | "wb_page_to">, tasks: WbTask[]): Plan {
-  const nums = problemNumbers(wb.units);
-  if (task.done && task.wb_from && task.wb_to) {
-    const numbers = nums.filter((n) => n >= task.wb_from! && n <= task.wb_to!);
-    return { from: task.wb_from, to: task.wb_to, numbers, pageFrom: pageOf(wb, task.wb_from), pageTo: task.wb_page_to ?? pageOf(wb, task.wb_to), finished: false };
+/** 진도 % — 쪽 분량으로 푸는 문제집(쪽 분량 과제가 있고 단원마다 쪽을 적음)은 쪽으로, 아니면 문제 수로 */
+export function bookProgress(wb: Workbook, tasks: WbTask[]): { pct: number; text: string; pr: Progress } {
+  const pr = progressOf(wb, tasks);
+  const byPage = tasks.some((t) => t.workbook_id === wb.id && t.wb_mode === "pages") && hasPages(wb);
+  if (byPage) {
+    const p0 = firstPage(wb);
+    const total = lastPageOf(wb) - p0 + 1;
+    const done = pr.lastPage ? Math.max(0, Math.min(total, pr.lastPage - p0 + 1)) : 0;
+    return { pct: Math.round((done / Math.max(1, total)) * 100), text: `${done}/${total}쪽`, pr };
   }
-  const pr = progressOf(wb, tasks, task.id);
-  const rest = nums.filter((n) => n > pr.lastNo);
-  if (rest.length === 0) return { from: 0, to: 0, numbers: [], pageFrom: null, pageTo: null, finished: true };
-  const amount = Math.max(1, task.wb_amount || 10);
-  if (task.wb_mode === "pages" && hasPages(wb)) {
-    const startPage = Math.max((pr.lastPage ?? 0) + 1, pageOf(wb, rest[0]) ?? 1);
-    const endPage = startPage + amount - 1;
-    const numbers = problemsOnPages(wb, startPage, endPage).filter((n) => n > pr.lastNo);
-    const list = numbers.length ? numbers : rest.slice(0, 1);
-    return { from: list[0], to: list[list.length - 1], numbers: list, pageFrom: startPage, pageTo: endPage, finished: false };
-  }
-  const list = rest.slice(0, amount);
-  return { from: list[0], to: list[list.length - 1], numbers: list, pageFrom: pageOf(wb, list[0]), pageTo: pageOf(wb, list[list.length - 1]), finished: false };
+  const total = totalProblems(wb);
+  return { pct: total ? Math.round((pr.doneCount / total) * 100) : 0, text: `${pr.doneCount}/${total}문제`, pr };
 }
 
-/** "123~142번" · "p.34~37 · 123~142번" */
+export type Plan = {
+  /** 문제 분량: 풀 문제 번호 (쪽 분량은 채점 전엔 비어 있음) */
+  from: number;
+  to: number;
+  numbers: number[];
+  pageFrom: number | null;
+  pageTo: number | null;
+  finished: boolean;
+};
+
+const EMPTY: Plan = { from: 0, to: 0, numbers: [], pageFrom: null, pageTo: null, finished: false };
+
+/** 이 과제가 풀 범위. 끝낸 과제는 남겨 둔 범위, 아니면 지금 진도 다음부터 분량만큼 (이어서 풀기) */
+export function planOf(
+  wb: Workbook,
+  task: Pick<WbTask, "id" | "done" | "wb_mode" | "wb_amount" | "wb_from" | "wb_to" | "wb_page_to"> & { wb_page_from?: number | null },
+  tasks: WbTask[],
+): Plan {
+  const nums = problemNumbers(wb.units);
+  if (task.done && (task.wb_to || task.wb_page_to)) {
+    const numbers = task.wb_from && task.wb_to ? nums.filter((n) => n >= task.wb_from! && n <= task.wb_to!) : [];
+    return { from: task.wb_from ?? 0, to: task.wb_to ?? 0, numbers, pageFrom: task.wb_page_from ?? null, pageTo: task.wb_page_to ?? null, finished: false };
+  }
+  const pr = progressOf(wb, tasks, task.id);
+  const amount = Math.max(1, task.wb_amount || 10);
+  if (task.wb_mode === "pages") {
+    const start = pr.lastPage !== null ? pr.lastPage + 1 : Number.isFinite(firstPage(wb)) ? firstPage(wb) : 1;
+    const last = lastPageOf(wb);
+    if (last && start > last) return { ...EMPTY, finished: true };
+    const end = last ? Math.min(last, start + amount - 1) : start + amount - 1;
+    return { ...EMPTY, pageFrom: start, pageTo: end };
+  }
+  const rest = nums.filter((n) => n > pr.lastNo);
+  if (rest.length === 0) return { ...EMPTY, finished: true };
+  const list = rest.slice(0, amount);
+  return { ...EMPTY, from: list[0], to: list[list.length - 1], numbers: list };
+}
+
+/** "123~142번" · "p.34~37" · 끝낸 쪽 분량은 "p.34~37 · 123~142번" */
 export function planText(p: Plan, mode: WbMode): string {
   if (p.finished) return "다 풀었어요";
-  const nums = p.from === p.to ? `${p.from}번` : `${p.from}~${p.to}번`;
-  if (mode === "pages" && p.pageFrom && p.pageTo) return `p.${p.pageFrom}${p.pageTo !== p.pageFrom ? `~${p.pageTo}` : ""} · ${nums}`;
-  return nums;
+  const nums = p.from ? (p.from === p.to ? `${p.from}번` : `${p.from}~${p.to}번`) : "";
+  const pages = p.pageFrom && p.pageTo ? `p.${p.pageFrom}${p.pageTo !== p.pageFrom ? `~${p.pageTo}` : ""}` : p.pageTo ? `p.${p.pageTo}까지` : "";
+  if (mode === "pages") return [pages, nums].filter(Boolean).join(" · ") || "쪽 분량";
+  return nums || pages;
+}
+
+/** 끝낸 과제가 목표만큼 했는지 — 문제 분량은 푼 문제 수, 쪽 분량은 푼 쪽 수 */
+export function achieved(wb: Workbook, t: Pick<WbTask, "done" | "wb_mode" | "wb_amount" | "wb_from" | "wb_to" | "wb_page_to"> & { wb_page_from?: number | null }): { done: number; goal: number; unit: string } | null {
+  if (!t.done) return null;
+  if (t.wb_mode === "pages") {
+    if (!t.wb_page_to) return null;
+    const n = t.wb_page_from ? t.wb_page_to - t.wb_page_from + 1 : null;
+    return n === null ? null : { done: n, goal: t.wb_amount, unit: "쪽" };
+  }
+  if (!t.wb_from || !t.wb_to) return null;
+  const n = problemNumbers(wb.units).filter((x) => x >= t.wb_from! && x <= t.wb_to!).length;
+  return { done: n, goal: t.wb_amount, unit: "문제" };
+}
+
+/** "20/30문제" — 목표에 못 미치면 short */
+export function achievedText(a: { done: number; goal: number; unit: string } | null): { text: string; short: boolean } | null {
+  if (!a) return null;
+  return { text: `${a.done}/${a.goal}${a.unit}`, short: a.done < a.goal };
 }
 
 export const amountText = (mode: WbMode, amount: number) => (mode === "pages" ? `하루 ${amount}쪽` : `하루 ${amount}문제`);

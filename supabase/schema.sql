@@ -2869,7 +2869,7 @@ create trigger routines_course_follow after update on routines for each row exec
 --   workbooks       = 문제집 (과목·이름)
 --   workbook_units  = 목차(단원)와 단원별 문제 번호·쪽 범위, 해설 시작 쪽, 같은 유형 태그(다른 문제집의 같은 단원을 묶음)
 --   routines/tasks  = 루틴에 문제집 + 하루 분량(문제 수 또는 쪽 수)을 달면 그 루틴이 만드는 과제에 붙는다.
---                     과제를 끝내면 실제로 푼 범위(wb_from~wb_to 문제 번호, wb_page_to 쪽)를 남기고, 다음 분량은 그 다음부터(이어서 풀기)
+--                     과제를 끝내면 실제로 푼 범위(wb_from~wb_to 문제 번호, wb_page_from~wb_page_to 쪽)를 남기고, 다음 분량은 그 다음부터(이어서 풀기)
 --   review_items    = 복습할 문제 하나 (설계서의 ReviewItem — 첫 풀이에서 △·×인 문제만, 단계·다음 복습일·연속 성공·실패 수)
 --   review_attempts = 모든 풀이 기록 (설계서의 Attempt — 첫 풀이·재풀이, 결과 ○△×, 오답 원인, 걸린 시간)
 --   review_settings = 하루 복습 시간·알림 시각·목표 시험(내신·수능)
@@ -2914,6 +2914,8 @@ alter table tasks add column if not exists wb_amount int check (wb_amount is nul
 alter table tasks add column if not exists wb_from int check (wb_from is null or wb_from between 1 and 9999);     -- 끝낸 범위(문제 번호)
 alter table tasks add column if not exists wb_to int check (wb_to is null or wb_to between 1 and 9999);
 alter table tasks add column if not exists wb_page_to int check (wb_page_to is null or wb_page_to between 1 and 2000);
+-- 실제로 푼 쪽의 시작 (2026-12-10 추가 — 쪽 분량은 쪽만 남기고 문제 번호를 짐작하지 않는다)
+alter table tasks add column if not exists wb_page_from int check (wb_page_from is null or wb_page_from between 1 and 2000);
 alter table tasks add column if not exists wb_graded boolean not null default false;                              -- 문제별 채점을 했는지
 create index if not exists tasks_workbook_idx on tasks (workbook_id) where workbook_id is not null;
 create index if not exists routines_workbook_idx on routines (workbook_id) where workbook_id is not null;
@@ -2963,6 +2965,11 @@ create table if not exists review_settings (
   exam_suneung  boolean not null default true,    -- 목표 시험: 수능 — 둘 다 켜면 더 가까운 쪽
   updated_at    timestamptz not null default now()
 );
+-- 복습 간격 (2026-12-10 추가, 학생이 정함): 단계마다 며칠 뒤. 목록 뒤는 마지막 간격 × 2. 기본 = 설계서 1·7·21일
+alter table review_settings add column if not exists intervals int[] not null default '{1,7,21}';
+alter table review_settings drop constraint if exists review_settings_intervals_check;
+alter table review_settings add constraint review_settings_intervals_check
+  check (cardinality(intervals) between 1 and 8 and 1 <= all (intervals) and 365 >= all (intervals));
 
 alter table workbooks enable row level security;
 alter table workbook_units enable row level security;
@@ -3111,6 +3118,7 @@ begin
       new.wb_from := null;
       new.wb_to := null;
       new.wb_page_to := null;
+      new.wb_page_from := null;
       new.wb_graded := false;
     end if;
     return new;
@@ -3126,6 +3134,9 @@ begin
   new.wb_amount := coalesce(new.wb_amount, 10);
   if new.wb_from is not null and new.wb_to is not null and new.wb_from > new.wb_to then
     raise exception '푼 범위를 확인해 주세요';
+  end if;
+  if new.wb_page_from is not null and new.wb_page_to is not null and new.wb_page_from > new.wb_page_to then
+    raise exception '푼 쪽을 확인해 주세요';
   end if;
   return new;
 end $$;

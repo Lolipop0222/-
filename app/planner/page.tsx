@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { BookOpen, Check, ChevronLeft, ChevronRight, MonitorPlay, PenLine, Play, Square, X } from "lucide-react";
 import GradeSheet from "@/components/workbooks/GradeSheet";
 import { useReview } from "@/lib/useReview";
-import { notifyWorkbooks, planOf, planText, type WbTask } from "@/lib/workbooks";
+import { achieved, achievedText, notifyWorkbooks, planOf, planText, type WbTask } from "@/lib/workbooks";
 import { ThemeIcon } from "@/lib/themeIcons";
 import { useAuth } from "@/components/AuthProvider";
 import SubjectPicker, { type SubjectChoice } from "@/components/SubjectPicker";
@@ -221,19 +221,22 @@ function TaskList({ p, byTask, isToday }: { p: PlannerState; byTask: Map<string,
     wb_from: t.wb_from ?? null,
     wb_to: t.wb_to ?? null,
     wb_page_to: t.wb_page_to ?? null,
+    wb_page_from: t.wb_page_from ?? null,
     wb_graded: !!t.wb_graded,
   });
   const wbLine = (t: Task) => {
     const wb = t.workbook_id ? rv.data?.wbs.get(t.workbook_id) : null;
     if (!wb || !rv.data) return null;
-    return planText(planOf(wb, asWb(t), rv.data.tasks), t.wb_mode ?? "problems");
+    const text = planText(planOf(wb, asWb(t), rv.data.tasks), t.wb_mode ?? "problems");
+    const a = achievedText(achieved(wb, asWb(t)));
+    return a ? `${text} · ${a.text}` : text;
   };
   function check(t: Task) {
     const wb = t.workbook_id ? rv.data?.wbs.get(t.workbook_id) : null;
     if (!t.done && wb) return setGrading(t);
     if (t.done && t.workbook_id) {
       // 채점한 과제는 범위를 남기고(복습은 그대로), 안 한 과제는 범위도 지운다
-      p.update(t.id, t.wb_graded ? { done: false } : { done: false, wb_from: null, wb_to: null, wb_page_to: null }).then(notifyWorkbooks);
+      p.update(t.id, t.wb_graded ? { done: false } : { done: false, wb_from: null, wb_to: null, wb_page_from: null, wb_page_to: null }).then(notifyWorkbooks);
       return;
     }
     p.update(t.id, { done: !t.done });
@@ -353,6 +356,7 @@ function TaskList({ p, byTask, isToday }: { p: PlannerState; byTask: Map<string,
           items={rv.data.items}
           today={rv.data.today}
           exam={rv.data.exam}
+          intervals={rv.data.settings.intervals}
           onClose={() => setGrading(null)}
           onDone={(r) => {
             p.update(grading.id, { done: true, ...r });
