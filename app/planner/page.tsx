@@ -58,13 +58,13 @@ export default function PlannerPage() {
   const cells = useMemo(() => timetableFills(sessions, p.dayStart, now), [sessions, p.dayStart, now]);
   const nextDday = ddays.items.find((i) => i.kind === "exam" || daysUntil(i.date, ddays.today) >= 0);
 
-  if (!date || !today) return <SubHeader title="플래너" back="/" />;
+  if (!date || !today) return <SubHeader title="플래너" />;
   const d = fromYmd(date);
   const isToday = date === today;
 
   return (
     <>
-      <SubHeader title="플래너" back="/" right={
+      <SubHeader title="플래너" right={
           <div className="mr-2 flex gap-1.5">
             <Link href="/workbooks" className="flex items-center gap-1 rounded-full bg-surface-2 px-3 py-1.5 text-[13px] font-semibold text-muted">
               <BookOpen size={14} /> 문제집

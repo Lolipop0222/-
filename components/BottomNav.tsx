@@ -9,8 +9,8 @@ import { ThemeIcon, type IconSlot } from "@/lib/themeIcons";
 const TABS: { href: string; label: string; slot: IconSlot }[] = [
   { href: "/", label: "홈", slot: "home" },
   { href: "/timer", label: "일품타", slot: "timer" },
+  { href: "/planner", label: "플래너", slot: "planner" },
   { href: "/lectures", label: "인강", slot: "lecture" },
-  { href: "/words", label: "워마", slot: "words" },
   { href: "/calendar", label: "캘린더", slot: "calendar" },
   { href: "/me", label: "내정보", slot: "me" },
 ];

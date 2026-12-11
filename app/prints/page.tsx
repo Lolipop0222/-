@@ -112,7 +112,7 @@ export default function PrintsPage() {
     <>
       <header className="sticky top-0 z-30 bg-bg/90 px-2 pt-[env(safe-area-inset-top)] backdrop-blur-lg">
         <div className="flex h-14 items-center gap-2">
-          <Link href="/" aria-label="뒤로" className="grid size-10 place-items-center rounded-full text-muted active:bg-surface-2">
+          <Link href="/me" aria-label="뒤로" className="grid size-10 place-items-center rounded-full text-muted active:bg-surface-2">
             <ArrowLeft size={22} />
           </Link>
           <PrintArchiveLogo width={132} />
