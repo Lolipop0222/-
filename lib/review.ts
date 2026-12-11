@@ -410,6 +410,16 @@ export async function finishTask(
       const r = await sb.from("review_items").insert(items);
       if (r.error) throw r.error;
     }
+    // 이미 복습 항목이 있는 문제를 다시 틀림(2회독 등) → 졸업했거나 쉬던 것도 1단계부터 다시
+    const again = graded.filter((g) => g.result !== "o" && have.has(g.number));
+    for (const g of again) {
+      const it = existing.find((i) => i.workbook_id === wb.id && i.number === g.number)!;
+      const r = await sb
+        .from("review_items")
+        .update({ state: "active", step: 0, streak: 0, ivl: iv[0], due: firstDue(today, exam, iv), lapses: Math.min(1000, it.lapses + 1), ...(g.cause ? { cause: g.cause } : {}) })
+        .eq("id", it.id);
+      if (r.error) throw r.error;
+    }
     const attempts = graded.map((g) => ({ workbook_id: wb.id, number: g.number, kind: "first", result: g.result, cause: g.result === "o" ? null : g.cause }));
     for (let i = 0; i < attempts.length; i += 300) {
       const r = await sb.from("review_attempts").insert(attempts.slice(i, i + 300));

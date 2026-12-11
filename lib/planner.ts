@@ -27,6 +27,7 @@ export type Task = {
   wb_to?: number | null;
   wb_page_to?: number | null;
   wb_page_from?: number | null;
+  wb_round?: number | null;
   wb_graded?: boolean;
 };
 
@@ -49,7 +50,7 @@ export type Routine = {
 export type PlannerDay = { comment: string; memo: string };
 
 // 06-subjects 조각 전 DB에는 detail·lecture 열이 없다 → 없으면 예전 열로 다시
-const TASK_COLS_WB: string = "id, task_date, title, subject, detail, lecture, done, routine_id, course_id, workbook_id, wb_mode, wb_amount, wb_from, wb_to, wb_page_from, wb_page_to, wb_graded";
+const TASK_COLS_WB: string = "id, task_date, title, subject, detail, lecture, done, routine_id, course_id, workbook_id, wb_mode, wb_amount, wb_from, wb_to, wb_page_from, wb_page_to, wb_round, wb_graded";
 const TASK_COLS_WB1: string = "id, task_date, title, subject, detail, lecture, done, routine_id, course_id, workbook_id, wb_mode, wb_amount, wb_from, wb_to, wb_page_to, wb_graded";
 const TASK_COLS_COURSE: string = "id, task_date, title, subject, detail, lecture, done, routine_id, course_id";
 const TASK_COLS: string = "id, task_date, title, subject, detail, lecture, done, routine_id";

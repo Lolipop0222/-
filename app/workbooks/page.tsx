@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, BookOpen, ChevronDown, ChevronRight, Plus, Settings2 } from "lucide-react";
+import { ArrowLeft, BarChart3, BookOpen, ChevronDown, ChevronRight, Plus, Settings2 } from "lucide-react";
 import { AppLoader } from "@/components/BrandLoader";
 import { Card, ErrorText, SubHeader } from "@/components/ui";
 import GradeSheet from "@/components/workbooks/GradeSheet";
@@ -226,6 +226,7 @@ export default function WorkbooksPage() {
                         <div className="flex items-center gap-2">
                           <span className="size-2 shrink-0 rounded-full" style={{ background: SUBJECT_COLOR[wb.subject] }} />
                           <p className="min-w-0 flex-1 truncate text-[15px] font-semibold">{wb.title}</p>
+                          {wb.round > 1 && <span className="shrink-0 rounded-md bg-accent-soft px-1.5 py-0.5 text-[11px] font-semibold text-accent">{wb.round}회독</span>}
                           <span className="num shrink-0 text-[13px] font-bold">{pct}%</span>
                         </div>
                         <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-2">
@@ -266,6 +267,19 @@ export default function WorkbooksPage() {
                   </ul>
                 )}
               </div>
+            )}
+
+            {d.items.length > 0 && (
+              <Link href="/workbooks/analysis" className="block">
+                <Card className="flex items-center gap-3">
+                  <BarChart3 size={22} className="shrink-0 text-accent" />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[14px] font-bold">오답 분석</p>
+                    <p className="truncate text-[12px] text-muted">어느 단원·어떤 이유로 많이 틀리는지, 회독마다 정답률 변화</p>
+                  </div>
+                  <ChevronRight size={20} className="shrink-0 text-faint" />
+                </Card>
+              </Link>
             )}
 
             <Link href="/review/settings" className="flex items-center justify-center gap-1.5 py-2 text-[13px] font-semibold text-muted">

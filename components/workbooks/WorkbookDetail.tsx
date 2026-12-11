@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { Archive, ArchiveRestore, ArrowLeft, BookOpen, Pause, Pencil, Play, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, ArrowLeft, BarChart3, BookOpen, Pause, Pencil, Play, RotateCcw, Trash2 } from "lucide-react";
 import { Badge, Card, ErrorText } from "@/components/ui";
 import WbPicker, { type WbChoice } from "@/components/workbooks/WbPicker";
 import { dayToYmd, mdOf, ymdToDay } from "@/lib/lectures";
@@ -19,6 +19,7 @@ import {
   planOf,
   planText,
   setWorkbookArchived,
+  startNextRound,
   unitOf,
   type WbTask,
   type Workbook,
@@ -54,6 +55,8 @@ export default function WorkbookDetail({
   const [error, setError] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
   const [confirmDel, setConfirmDel] = useState(false);
+  const [confirmRound, setConfirmRound] = useState(false);
+  const [roundNote, setRoundNote] = useState<string | null>(null);
 
   const active = items.filter((i) => i.state === "active");
   const graduated = items.filter((i) => i.state === "graduated").length;
@@ -114,7 +117,10 @@ export default function WorkbookDetail({
               {wb.subject}
               {wb.detail ? ` · ${wb.detail}` : ""}
             </p>
-            {wb.archived && <Badge>보관함</Badge>}
+            <span className="flex shrink-0 gap-1">
+              {wb.round > 1 && <Badge tone="accent">{wb.round}회독</Badge>}
+              {wb.archived && <Badge>보관함</Badge>}
+            </span>
           </div>
           <p className="num mt-1 text-[28px] font-bold leading-tight">
             {pct}% <span className="text-[14px] font-semibold text-muted">· {progText}</span>
@@ -128,6 +134,44 @@ export default function WorkbookDetail({
               : "아직 푼 분량이 없어요"}
             {pr.lastNo && unitOf(wb, pr.lastNo) ? ` · 현재 단원 ${unitOf(wb, pr.lastNo)!.name}` : ""}
           </p>
+          {!wb.archived && (pct >= 100 || confirmRound) && wb.round < 20 && (
+            <div className="mt-3 border-t border-line pt-3">
+              {confirmRound ? (
+                <>
+                  <p className="text-[12px] leading-relaxed text-muted">
+                    {pct < 100 ? `아직 ${pct}%만 풀었어요. ` : ""}
+                    {wb.round + 1}회독을 시작하면 진도가 처음부터 다시 세어지고, 플래너의 안 끝낸 분량도 1번부터 나와요. 복습 문제와 지난 회독 기록은 그대로 남아 「오답 분석」에서 회독별로 비교돼요.
+                  </p>
+                  <div className="mt-2 grid grid-cols-2 gap-2">
+                    <button onClick={() => setConfirmRound(false)} className="h-9 rounded-xl border border-line text-[13px] font-semibold text-muted">
+                      그만두기
+                    </button>
+                    <button
+                      disabled={busy}
+                      onClick={() =>
+                        run(async () => {
+                          const ok = await startNextRound(wb);
+                          setConfirmRound(false);
+                          setRoundNote(ok ? null : "회독을 쓰려면 데이터베이스 업데이트가 필요해요 (13-workbooks.sql 다시 실행).");
+                        })
+                      }
+                      className="h-9 rounded-xl bg-accent text-[13px] font-bold text-bg disabled:opacity-40"
+                    >
+                      {wb.round + 1}회독 시작
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <button
+                  onClick={() => setConfirmRound(true)}
+                  className="flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-accent-soft text-[13px] font-bold text-accent"
+                >
+                  <RotateCcw size={15} /> 다 풀었어요! {wb.round + 1}회독 시작하기
+                </button>
+              )}
+            </div>
+          )}
+          {roundNote && <p className="mt-2 text-[12px] text-warn">{roundNote}</p>}
         </Card>
 
         {/* 오늘 분량 */}
@@ -200,9 +244,14 @@ export default function WorkbookDetail({
 
         {/* 복습 */}
         <Card>
-          <div className="mb-3 flex items-baseline justify-between gap-2">
+          <div className="mb-3 flex flex-wrap items-baseline gap-x-2 gap-y-1">
             <p className="text-[14px] font-bold">복습 단계</p>
-            <p className="text-[12px] text-muted">
+            {items.length > 0 && (
+              <Link href={`/workbooks/analysis?b=${wb.id}`} className="ml-auto flex items-center gap-1 text-[12px] font-semibold text-accent">
+                <BarChart3 size={14} /> 오답 분석
+              </Link>
+            )}
+            <p className="w-full text-[12px] text-muted">
               복습 중 {active.length} · 졸업 {graduated}
               {suspended ? ` · 뺀 것 ${suspended}` : ""}
             </p>
@@ -268,7 +317,10 @@ export default function WorkbookDetail({
                 .map((t) => (
                   <li key={t.id} className="flex items-center gap-2 py-2 text-[13px]">
                     <span className="w-16 shrink-0 text-muted">{mdOf(ymdToDay(t.task_date))}</span>
-                    <span className="num min-w-0 flex-1 truncate">{planText(planOf(wb, t, data.tasks), t.wb_mode)}</span>
+                    <span className="num min-w-0 flex-1 truncate">
+                      {planText(planOf(wb, t, data.tasks), t.wb_mode)}
+                      {wb.round > 1 && <span className="ml-1.5 text-[11px] text-faint">{t.wb_round ?? 1}회독</span>}
+                    </span>
                     <Achieved wb={wb} t={t} />
                     {t.wb_graded ? (
                       <span className="shrink-0 text-[12px] text-faint">채점함</span>
@@ -314,6 +366,11 @@ export default function WorkbookDetail({
         </div>
         {confirmDel && <p className="text-center text-[12px] text-danger">복습 문제·풀이 기록도 모두 지워져요. 플래너 과제와 공부 시간은 남아요.</p>}
         <p className="text-center text-[11px] text-faint">보관함으로 옮기면 그 문제집의 복습이 쉬어요.</p>
+        {!wb.archived && pct < 100 && !confirmRound && wb.round < 20 && (
+          <button onClick={() => { setConfirmRound(true); window.scrollTo({ top: 0, behavior: "smooth" }); }} className="mx-auto block text-[12px] font-semibold text-muted underline underline-offset-2">
+            다 못 풀었지만 {wb.round + 1}회독으로 넘어가기
+          </button>
+        )}
       </div>
     </>
   );

@@ -2886,6 +2886,8 @@ create table if not exists workbooks (
   created_at timestamptz not null default now()
 );
 create index if not exists workbooks_user_idx on workbooks (user_id);
+-- 지금 몇 회독째인지 (2026-12-10 추가 — 다 풀고 처음부터 다시 풀면 2회독, 회독별 정답률 분석)
+alter table workbooks add column if not exists round int not null default 1 check (round between 1 and 20);
 
 create table if not exists workbook_units (
   id           uuid primary key default gen_random_uuid(),
@@ -2917,6 +2919,7 @@ alter table tasks add column if not exists wb_page_to int check (wb_page_to is n
 -- 실제로 푼 쪽의 시작 (2026-12-10 추가 — 쪽 분량은 쪽만 남기고 문제 번호를 짐작하지 않는다)
 alter table tasks add column if not exists wb_page_from int check (wb_page_from is null or wb_page_from between 1 and 2000);
 alter table tasks add column if not exists wb_graded boolean not null default false;                              -- 문제별 채점을 했는지
+alter table tasks add column if not exists wb_round int check (wb_round is null or wb_round between 1 and 20);   -- 몇 회독 분량인지 (null = 1)
 create index if not exists tasks_workbook_idx on tasks (workbook_id) where workbook_id is not null;
 create index if not exists routines_workbook_idx on routines (workbook_id) where workbook_id is not null;
 
@@ -3110,6 +3113,7 @@ create or replace function tasks_workbook_guard() returns trigger
 language plpgsql set search_path = public as $$
 declare
   v_subject text;
+  v_round int;
 begin
   if new.workbook_id is null then
     if tg_op = 'UPDATE' and old.workbook_id is not null then
@@ -3119,15 +3123,20 @@ begin
       new.wb_to := null;
       new.wb_page_to := null;
       new.wb_page_from := null;
+      new.wb_round := null;
       new.wb_graded := false;
     end if;
     return new;
   end if;
-  select subject into v_subject from workbooks where id = new.workbook_id and user_id = new.user_id;
+  select subject, round into v_subject, v_round from workbooks where id = new.workbook_id and user_id = new.user_id;
   if v_subject is null then
     raise exception '내 문제집만 고를 수 있어요';
   end if;
   new.subject := v_subject;
+  -- 회독: 새 과제·문제집을 바꾼 과제는 그 문제집의 지금 회독
+  if new.wb_round is null or (tg_op = 'UPDATE' and new.workbook_id is distinct from old.workbook_id) then
+    new.wb_round := v_round;
+  end if;
   new.lecture := false;
   new.course_id := null;
   new.wb_mode := coalesce(new.wb_mode, 'problems');
@@ -3143,6 +3152,19 @@ end $$;
 revoke execute on function tasks_workbook_guard() from public, anon, authenticated;
 drop trigger if exists tasks_workbook_guard on tasks;
 create trigger tasks_workbook_guard before insert or update on tasks for each row execute function tasks_workbook_guard();
+
+-- 문제집을 다음 회독으로 넘기면 아직 안 끝낸 과제도 새 회독 분량으로
+create or replace function workbooks_round_follow() returns trigger
+language plpgsql set search_path = public as $$
+begin
+  if new.round is distinct from old.round then
+    update tasks set wb_round = new.round where workbook_id = new.id and user_id = new.user_id and not done;
+  end if;
+  return null;
+end $$;
+revoke execute on function workbooks_round_follow() from public, anon, authenticated;
+drop trigger if exists workbooks_round_follow on workbooks;
+create trigger workbooks_round_follow after update of round on workbooks for each row execute function workbooks_round_follow();
 
 -- 루틴의 문제집·분량을 바꾸면 오늘부터의 안 끝낸 과제도 따라 바꾼다
 create or replace function routines_workbook_follow() returns trigger

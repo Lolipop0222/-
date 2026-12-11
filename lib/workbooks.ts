@@ -35,6 +35,8 @@ export type Workbook = {
   detail: string | null;
   archived: boolean;
   created_at: string;
+  /** 지금 몇 회독째 (13을 다시 실행하기 전 DB는 1) */
+  round: number;
   units: Unit[];
 };
 
@@ -52,6 +54,8 @@ export type WbTask = {
   wb_page_to: number | null;
   /** 실제로 푼 쪽의 시작 (13을 다시 실행하기 전 DB엔 없음) */
   wb_page_from?: number | null;
+  /** 몇 회독 분량인지 (null = 1) */
+  wb_round?: number | null;
   wb_graded: boolean;
 };
 
@@ -69,18 +73,23 @@ export function isWorkbooksMissing(e: unknown): boolean {
 
 const WB_COLS = "id, title, subject, detail, archived, created_at";
 const UNIT_COLS = "id, workbook_id, ord, name, problem_from, problem_to, page_from, page_to, answer_page, topic_tag";
-export const WB_TASK_COLS = "id, task_date, title, done, workbook_id, wb_mode, wb_amount, wb_from, wb_to, wb_page_from, wb_page_to, wb_graded";
-/** wb_page_from 열을 더하기 전(13 첫 버전) DB */
+export const WB_TASK_COLS = "id, task_date, title, done, workbook_id, wb_mode, wb_amount, wb_from, wb_to, wb_page_from, wb_page_to, wb_round, wb_graded";
+/** wb_page_from·wb_round 열을 더하기 전(13 첫 버전) DB */
 const WB_TASK_COLS_V1 = "id, task_date, title, done, workbook_id, wb_mode, wb_amount, wb_from, wb_to, wb_page_to, wb_graded";
 
 export async function loadWorkbooks(): Promise<Workbook[]> {
   const sb = supabase();
-  const [w, u] = await Promise.all([sb.from("workbooks").select(WB_COLS).order("created_at"), sb.from("workbook_units").select(UNIT_COLS).order("ord")]);
+  const cols: string = `${WB_COLS}, round`;
+  const old: string = WB_COLS;
+  const [w0, u] = await Promise.all([sb.from("workbooks").select(cols).order("created_at"), sb.from("workbook_units").select(UNIT_COLS).order("ord")]);
+  let w = w0;
+  if (w.error && (w.error.code === "42703" || w.error.code === "PGRST204")) w = await sb.from("workbooks").select(old).order("created_at");
   if (w.error) throw w.error;
   if (u.error) throw u.error;
   const units = (u.data ?? []) as (Unit & { workbook_id: string })[];
-  return ((w.data ?? []) as Omit<Workbook, "units">[]).map((b) => ({
+  return ((w.data ?? []) as unknown as Omit<Workbook, "units">[]).map((b) => ({
     ...b,
+    round: b.round ?? 1,
     subject: (normalizeSubject(b.subject) ?? "수학") as RankedSubject,
     units: units.filter((x) => x.workbook_id === b.id).map(({ workbook_id: _w, ...x }) => (void _w, x)),
   }));
@@ -148,6 +157,18 @@ export async function setWorkbookArchived(id: string, archived: boolean): Promis
   notifyWorkbooks();
 }
 
+/** 다음 회독 시작 — 처음부터 다시 (안 끝낸 과제는 DB 트리거가 새 회독으로 옮김). 13을 다시 실행하기 전이면 false */
+export async function startNextRound(wb: Workbook): Promise<boolean> {
+  const { error } = await supabase()
+    .from("workbooks")
+    .update({ round: Math.min(20, wb.round + 1) })
+    .eq("id", wb.id);
+  if (error && (error.code === "42703" || error.code === "PGRST204")) return false;
+  if (error) throw error;
+  notifyWorkbooks();
+  return true;
+}
+
 /** 지우면 복습 항목·풀이 기록도 지워지고, 루틴·과제는 문제집 연결만 풀린다 */
 export async function deleteWorkbook(id: string): Promise<void> {
   const { error } = await supabase().from("workbooks").delete().eq("id", id);
@@ -198,7 +219,7 @@ export function progressOf(wb: Workbook, tasks: WbTask[], except?: string): Prog
   let lastNo = 0;
   let lastPage: number | null = null;
   for (const t of tasks) {
-    if (t.workbook_id !== wb.id || !t.done || t.id === except) continue;
+    if (t.workbook_id !== wb.id || !t.done || t.id === except || (t.wb_round ?? 1) !== wb.round) continue;
     if (t.wb_to && t.wb_to > lastNo) lastNo = t.wb_to;
     if (t.wb_page_to && (lastPage === null || t.wb_page_to > lastPage)) lastPage = t.wb_page_to;
   }
