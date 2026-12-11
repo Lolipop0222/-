@@ -31,13 +31,47 @@ export default function WidgetSync() {
 /** 그래프 위젯용 날짜별 합계 (16주). 10분마다 또는 공부 기록이 바뀌면 다시 읽는다 */
 type Daily = { at: number; version: number; lecVer: number; days: DayStat[]; recs: Rec[]; lec: LecturePack | null };
 
+/** 구운 그림 기록 — 앱을 닫았다 열어도 같은 그림을 또 굽지 않게 기기에 남긴다 (위젯 그림 파일은 APK가 들고 있다) */
+const BAKED_KEY = "daepumta-widget-baked";
+type Baked = Map<string, { sig: string; at: number }>;
+function loadBaked(uid: string): Baked {
+  try {
+    const raw = JSON.parse(localStorage.getItem(BAKED_KEY) ?? "null") as { uid: string; m: [string, { sig: string; at: number }][] } | null;
+    if (raw?.uid === uid && Array.isArray(raw.m)) return new Map(raw.m);
+  } catch {
+    // 저장이 막혔거나 깨짐 — 처음부터
+  }
+  return new Map();
+}
+function saveBaked(uid: string, m: Baked) {
+  try {
+    localStorage.setItem(BAKED_KEY, JSON.stringify({ uid, m: [...m] }));
+  } catch {
+    // 못 남기면 다음에 다시 구울 뿐
+  }
+}
+/** 앱을 연 뒤 이만큼은 그림을 굽지 않는다 — 처음 화면·첫 터치가 먼저 */
+const BAKE_DELAY_MS = 8000;
+/** 지금 시간대가 아닌 그림(새벽·낮·노을·밤 중 셋)은 이만큼에 한 번만 새로 굽는다 */
+const LAZY_PHASE_MS = 3 * 3600_000;
+/** 배포가 바뀌면(그림 모양이 바뀌었을 수 있음) 한 번 다시 굽는다 */
+const ART_VER = process.env.NEXT_PUBLIC_BUILD_ID ?? "dev";
+
 function Sync() {
   const study = useStudy();
+  const auth = useAuth();
+  const uid = auth.status === "ready" ? auth.user.id : "";
   const dd = useDdays();
   const latest = useRef<() => void>(() => {});
   const daily = useRef<Daily | null>(null);
   // 구운 그림마다(key, 시간대) 마지막 내용 서명과 시각
-  const baked = useRef(new Map<string, { sig: string; at: number }>());
+  const baked = useRef<Baked | null>(null);
+  const mountedAt = useRef(0);
+  const delayed = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => {
+    mountedAt.current = Date.now();
+    return () => clearTimeout(delayed.current);
+  }, []);
   const sceneBusy = useRef(false);
   const catalogSent = useRef(false);
   // 인강 커리·강 수가 바뀐 횟수 (lib/lectures가 알림) — 바뀌면 16주 캐시를 버리고 다시 읽는다
@@ -123,7 +157,14 @@ function Sync() {
       });
       // 밤 풍경 위젯: 놓인 것만(위젯마다 고른 그림), 내용(오늘·최근 14일·시각·공부 중)이 바뀌었을 때만 PNG로 굽는다.
       // v2 이상 APK는 움직임 여러 장, 예전 APK는 한 장.
-      if (days && !sceneBusy.current) {
+      // 앱을 연 직후에는 굽지 않고 BAKE_DELAY_MS 뒤에 다시 (2026-12-11, 사용자: "처음 들어갈 때 로딩시간 왜 이렇게 길어졌어")
+      const wait = mountedAt.current + BAKE_DELAY_MS - Date.now();
+      if (days && !sceneBusy.current && wait > 0) {
+        clearTimeout(delayed.current);
+        delayed.current = setTimeout(() => latest.current(), wait + 100);
+      } else if (days && !sceneBusy.current) {
+        if (!baked.current) baked.current = loadBaked(uid);
+        const bakedMap = baked.current;
         const { keys, version, px } = await installedScenes();
         if (version >= 2 && !catalogSent.current) {
           // 위젯 설정 화면(어떤 그림을 띄울지 고르기)에 보일 목록 — 앱을 열 때 한 번
@@ -139,7 +180,7 @@ function Sync() {
           // APK _v 5(2026-12-07, 사용자: "위젯에서 시간에 따라서 바깥 낮과 밤 풍경이 달라지도록")는 풍경을 새벽·낮·노을·밤 네 벌로 받아
           // 지금 시각에 맞는 것을 스스로 고른다(SceneWidget.phaseNow) → 서명에 시각을 넣지 않는다. 예전 APK는 지금 시각 한 벌.
           const phased = version >= 5;
-          const dataSig = JSON.stringify([version, sd.running, Math.round(s.todaySec / (runSubj ? 300 : 60)), sd.days.map((x) => Math.round(x.total / 60)), lecSig, phased ? 0 : sd.hour]);
+          const dataSig = JSON.stringify([ART_VER, version, sd.running, Math.round(s.todaySec / (runSubj ? 300 : 60)), sd.days.map((x) => Math.round(x.total / 60)), lecSig, phased ? 0 : sd.hour]);
           const [{ sceneByKey }, { PHASES, PHASE_HOUR, phaseOf }] = await Promise.all([import("@/components/scenes/registry"), import("@/components/scenes/kit")]);
           const cur = phaseOf(sd.hour);
           const jobs: { k: string; sk: string; d: typeof sd; sig: string; lazy: boolean }[] = [];
@@ -152,10 +193,10 @@ function Sync() {
             } else jobs.push({ k, sk: k, d: sd, sig, lazy: false });
           }
           const todo = jobs.filter((j) => {
-            const b = baked.current.get(j.sk);
+            const b = bakedMap.get(j.sk);
             if (b?.sig === j.sig) return false;
-            // 공부 중에는 지금 시간대가 아닌 그림은 30분에 한 번만 (네 벌을 5분마다 굽기엔 무거워서)
-            return !(j.lazy && runSubj && b && now - b.at < 30 * 60_000);
+            // 지금 시간대가 아닌 그림은 3시간에 한 번만 (네 벌을 기록이 바뀔 때마다 굽기엔 무거워서)
+            return !(j.lazy && b && now - b.at < LAZY_PHASE_MS);
           });
           if (todo.length) {
             sceneBusy.current = true;
@@ -169,7 +210,8 @@ function Sync() {
                   if (!frames.length) continue;
                   // 한 그림씩 넘긴다 — 다 굽기 전에도 먼저 끝난 위젯부터 바뀌게
                   await pushScenes(anim ? { frames: { [j.sk]: frames } } : { images: { [j.sk]: frames[0] } });
-                  baked.current.set(j.sk, { sig: j.sig, at: Date.now() });
+                  bakedMap.set(j.sk, { sig: j.sig, at: Date.now() });
+                  saveBaked(uid, bakedMap);
                 } catch {
                   // 그 그림만 건너뜀
                 }

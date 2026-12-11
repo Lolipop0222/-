@@ -107,10 +107,24 @@ async function toPng(svg: string, w: number, h: number, webp = false, vw = w, vh
     edge(0, dy + 1, w, S, 0, 0, w, dy);
     edge(0, dy + ih - 1 - S, w, S, 0, dy + ih, w, h - dy - ih);
   }
-  return canvas.toDataURL(webp ? "image/webp" : "image/png", 0.95).replace(/^data:image\/[\w+]+;base64,/, "");
+  // toBlob은 압축을 화면 그리는 줄 밖에서 해서 toDataURL보다 덜 버벅인다 (2026-12-11)
+  const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, webp ? "image/webp" : "image/png", 0.95));
+  if (!blob) return canvas.toDataURL(webp ? "image/webp" : "image/png", 0.95).replace(/^data:image\/[\w+]+;base64,/, "");
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
 }
 
-const pause = () => new Promise<void>((ok) => setTimeout(ok, 16));
+/** 한 장 굽고 쉬기 — 화면이 한가할 때까지 기다려 누르기·스크롤이 먼저 되게 (2026-12-11, 앱을 열 때 버벅임) */
+const pause = () =>
+  new Promise<void>((ok) =>
+    setTimeout(() => {
+      const ric = (window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
+      if (ric) ric(() => ok(), { timeout: 1500 });
+      else ok();
+    }, 60),
+  );
 
 /** 움직임 한 장의 화소 수 상한 — 런처가 모든 장을 한꺼번에 들고 있어서 (24장 × 42만 화소 × 4바이트 ≈ 40MB) */
 const ANIM_MAX_PIXELS = 420_000;

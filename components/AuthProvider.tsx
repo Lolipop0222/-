@@ -101,7 +101,8 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
   // 앱을 새로 열었을 때(이번 탭에서 처음) 첫 화면 애니메이션을 끝까지 볼 수 있게 1.8초는 보여 준다. 새로고침·이동 때는 바로
   const [introDone, setIntroDone] = useState(false);
   useEffect(() => {
-    let wait = 1800;
+    // 로고는 HTML이 그려진 순간부터 보이므로, 그때부터 1.8초 (예전엔 JS를 다 받은 뒤부터 세서 1초쯤 더 길었다 — 2026-12-11)
+    let wait = Math.max(0, 1800 - Math.round(performance.now()));
     try {
       // 홈 화면 위젯으로 열었으면 로고를 기다리지 않는다 (MainActivity가 ?from=widget을 붙임, 2026-12-06)
       const url = new URL(location.href);
