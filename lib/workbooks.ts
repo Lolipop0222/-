@@ -1,0 +1,342 @@
+"use client";
+
+/**
+ * 문제집 (2026-12-10, supabase/parts/13-workbooks.sql) — 목차(단원)·단원별 문제 번호/쪽 범위·해설 쪽.
+ * 루틴에 문제집과 하루 분량(문제 수 또는 쪽 수)을 달면 그 루틴의 과제가 "이어서 풀기"로 범위를 정한다:
+ *   다음 분량 = 지금까지 끝낸 곳(끝낸 과제의 wb_to·wb_page_to 중 가장 뒤) 다음부터. 덜 풀었으면(30문제 중 20문제) 푼 곳까지만 남기고 나머지는 다음 분량으로.
+ *   쪽 분량은 쪽만 — 쪽 안의 문제 번호는 짐작하지 않고 채점할 때 학생이 적는다.
+ *   과제를 끝내면 실제로 푼 범위를 과제에 남기고(wb_from~wb_to), 채점(문제별 ○△×)을 하면 복습이 생긴다(lib/review.ts).
+ */
+
+import { useEffect, useState } from "react";
+import { normalizeSubject, type RankedSubject } from "@/lib/subjects";
+import { supabase } from "@/lib/supabase";
+
+export type WbMode = "problems" | "pages";
+
+export type Unit = {
+  id?: string;
+  ord: number;
+  name: string;
+  problem_from: number;
+  problem_to: number;
+  page_from: number | null;
+  page_to: number | null;
+  /** 이 단원 해설이 시작하는 쪽 */
+  answer_page: number | null;
+  /** 다른 문제집의 같은 유형을 묶는 태그 (복습 섞기에 씀) */
+  topic_tag: string | null;
+};
+
+export type Workbook = {
+  id: string;
+  title: string;
+  subject: RankedSubject;
+  detail: string | null;
+  archived: boolean;
+  created_at: string;
+  /** 지금 몇 회독째 (13을 다시 실행하기 전 DB는 1) */
+  round: number;
+  units: Unit[];
+};
+
+/** 문제집이 달린 과제 (진도 계산용) */
+export type WbTask = {
+  id: string;
+  task_date: string;
+  title: string;
+  done: boolean;
+  workbook_id: string;
+  wb_mode: WbMode;
+  wb_amount: number;
+  wb_from: number | null;
+  wb_to: number | null;
+  wb_page_to: number | null;
+  /** 실제로 푼 쪽의 시작 (13을 다시 실행하기 전 DB엔 없음) */
+  wb_page_from?: number | null;
+  /** 몇 회독 분량인지 (null = 1) */
+  wb_round?: number | null;
+  wb_graded: boolean;
+};
+
+/** 문제집·진도·복습이 바뀌면 알린다 (홈 카드·알림 예약이 다시 읽음) */
+export const WORKBOOKS_CHANGED = "dp-workbooks-changed";
+export const notifyWorkbooks = () => {
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(WORKBOOKS_CHANGED));
+};
+
+/** 13을 실행하기 전 DB (표·열 없음) */
+export function isWorkbooksMissing(e: unknown): boolean {
+  const code = (e as { code?: string } | null)?.code;
+  return code === "PGRST205" || code === "PGRST202" || code === "42P01" || code === "42703" || code === "PGRST204";
+}
+
+const WB_COLS = "id, title, subject, detail, archived, created_at";
+const UNIT_COLS = "id, workbook_id, ord, name, problem_from, problem_to, page_from, page_to, answer_page, topic_tag";
+export const WB_TASK_COLS = "id, task_date, title, done, workbook_id, wb_mode, wb_amount, wb_from, wb_to, wb_page_from, wb_page_to, wb_round, wb_graded";
+/** wb_page_from·wb_round 열을 더하기 전(13 첫 버전) DB */
+const WB_TASK_COLS_V1 = "id, task_date, title, done, workbook_id, wb_mode, wb_amount, wb_from, wb_to, wb_page_to, wb_graded";
+
+export async function loadWorkbooks(): Promise<Workbook[]> {
+  const sb = supabase();
+  const cols: string = `${WB_COLS}, round`;
+  const old: string = WB_COLS;
+  const [w0, u] = await Promise.all([sb.from("workbooks").select(cols).order("created_at"), sb.from("workbook_units").select(UNIT_COLS).order("ord")]);
+  let w = w0;
+  if (w.error && (w.error.code === "42703" || w.error.code === "PGRST204")) w = await sb.from("workbooks").select(old).order("created_at");
+  if (w.error) throw w.error;
+  if (u.error) throw u.error;
+  const units = (u.data ?? []) as (Unit & { workbook_id: string })[];
+  return ((w.data ?? []) as unknown as Omit<Workbook, "units">[]).map((b) => ({
+    ...b,
+    round: b.round ?? 1,
+    subject: (normalizeSubject(b.subject) ?? "수학") as RankedSubject,
+    units: units.filter((x) => x.workbook_id === b.id).map(({ workbook_id: _w, ...x }) => (void _w, x)),
+  }));
+}
+
+/** 문제집이 달린 모든 과제 (진도·채점할 분량) */
+export async function loadWbTasks(): Promise<WbTask[]> {
+  const q = (cols: string) => supabase().from("tasks").select(cols).not("workbook_id", "is", null).eq("skipped", false).order("task_date");
+  let { data, error } = await q(WB_TASK_COLS);
+  if (error && (error.code === "42703" || error.code === "PGRST204")) ({ data, error } = await q(WB_TASK_COLS_V1));
+  if (error) throw error;
+  return (data ?? []) as unknown as WbTask[];
+}
+
+export type WorkbookInput = { title: string; subject: RankedSubject; detail: string | null; units: Unit[] };
+
+/** 새로 만들거나(id 없음) 고친다. 단원은 통째로 바꾼다(지운 단원의 복습 항목은 단원 연결만 풀림) */
+export async function saveWorkbook(input: WorkbookInput, id?: string): Promise<string> {
+  const sb = supabase();
+  const row = { title: input.title.trim().slice(0, 40), subject: input.subject, detail: input.detail || null };
+  let wbId = id;
+  if (wbId) {
+    const { error } = await sb.from("workbooks").update(row).eq("id", wbId);
+    if (error) throw error;
+  } else {
+    const { data, error } = await sb.from("workbooks").insert(row).select("id").single();
+    if (error) throw error;
+    wbId = (data as { id: string }).id;
+  }
+  const units = input.units.map((u, i) => ({
+    ...(u.id ? { id: u.id } : {}),
+    workbook_id: wbId,
+    ord: i,
+    name: u.name.trim().slice(0, 40) || `${i + 1}단원`,
+    problem_from: u.problem_from,
+    problem_to: u.problem_to,
+    page_from: u.page_from || null,
+    page_to: u.page_to || null,
+    answer_page: u.answer_page || null,
+    topic_tag: u.topic_tag?.trim() ? u.topic_tag.trim().slice(0, 20) : null,
+  }));
+  if (id) {
+    const keep = units.filter((u) => "id" in u).map((u) => (u as { id: string }).id);
+    const del = sb.from("workbook_units").delete().eq("workbook_id", wbId);
+    const { error } = keep.length ? await del.not("id", "in", `(${keep.join(",")})`) : await del;
+    if (error) throw error;
+  }
+  const withId = units.filter((u) => "id" in u);
+  const without = units.filter((u) => !("id" in u));
+  if (withId.length) {
+    const { error } = await sb.from("workbook_units").upsert(withId);
+    if (error) throw error;
+  }
+  if (without.length) {
+    const { error } = await sb.from("workbook_units").insert(without);
+    if (error) throw error;
+  }
+  notifyWorkbooks();
+  return wbId!;
+}
+
+export async function setWorkbookArchived(id: string, archived: boolean): Promise<void> {
+  const { error } = await supabase().from("workbooks").update({ archived }).eq("id", id);
+  if (error) throw error;
+  notifyWorkbooks();
+}
+
+/** 다음 회독 시작 — 처음부터 다시 (안 끝낸 과제는 DB 트리거가 새 회독으로 옮김). 13을 다시 실행하기 전이면 false */
+export async function startNextRound(wb: Workbook): Promise<boolean> {
+  const { error } = await supabase()
+    .from("workbooks")
+    .update({ round: Math.min(20, wb.round + 1) })
+    .eq("id", wb.id);
+  if (error && (error.code === "42703" || error.code === "PGRST204")) return false;
+  if (error) throw error;
+  notifyWorkbooks();
+  return true;
+}
+
+/** 지우면 복습 항목·풀이 기록도 지워지고, 루틴·과제는 문제집 연결만 풀린다 */
+export async function deleteWorkbook(id: string): Promise<void> {
+  const { error } = await supabase().from("workbooks").delete().eq("id", id);
+  if (error) throw error;
+  notifyWorkbooks();
+}
+
+/** 문제집을 단 과제 하나 추가 (오늘 할 분량) */
+export async function addWbTask(date: string, wb: Workbook, mode: WbMode, amount: number): Promise<void> {
+  const { error } = await supabase()
+    .from("tasks")
+    .insert({ task_date: date, title: wb.title.slice(0, 60), subject: wb.subject, workbook_id: wb.id, wb_mode: mode, wb_amount: amount });
+  if (error) throw error;
+  notifyWorkbooks();
+}
+
+// ───────────────────────── 범위 계산 ─────────────────────────
+
+/** 단원 순서대로 문제 번호 (단원 사이 빈 번호는 빼고, 겹치면 한 번만) */
+export function problemNumbers(units: Unit[]): number[] {
+  const seen = new Set<number>();
+  const out: number[] = [];
+  for (const u of [...units].sort((a, b) => a.ord - b.ord)) {
+    for (let n = u.problem_from; n <= u.problem_to && out.length < 20000; n++) {
+      if (!seen.has(n)) {
+        seen.add(n);
+        out.push(n);
+      }
+    }
+  }
+  return out;
+}
+
+export const totalProblems = (wb: Workbook) => problemNumbers(wb.units).length;
+/** 단원에 적힌 쪽 (모든 단원에 적었을 때만 쪽 진도 %를 낸다) */
+export const hasPages = (wb: Workbook) => wb.units.length > 0 && wb.units.every((u) => u.page_from && u.page_to);
+export const firstPage = (wb: Workbook) => Math.min(...wb.units.map((u) => u.page_from ?? Infinity).filter(Number.isFinite), Infinity);
+export const lastPageOf = (wb: Workbook) => Math.max(0, ...wb.units.map((u) => u.page_to ?? 0));
+export const unitOf = (wb: Workbook, n: number) => wb.units.find((u) => n >= u.problem_from && n <= u.problem_to) ?? null;
+
+// 쪽 ↔ 문제 번호는 짐작하지 않는다 (2026-12-10 사용자: "개념 문제들이 있어서 함부로 짐작 못 해").
+// 쪽 분량은 쪽만, 문제 번호는 학생이 채점할 때 직접 적는다.
+
+export type Progress = { lastNo: number; lastPage: number | null; doneCount: number };
+
+/** 끝낸 곳 — 끝낸 과제 중 가장 뒤 번호·쪽 (except = 계산에서 뺄 과제) */
+export function progressOf(wb: Workbook, tasks: WbTask[], except?: string): Progress {
+  let lastNo = 0;
+  let lastPage: number | null = null;
+  for (const t of tasks) {
+    if (t.workbook_id !== wb.id || !t.done || t.id === except || (t.wb_round ?? 1) !== wb.round) continue;
+    if (t.wb_to && t.wb_to > lastNo) lastNo = t.wb_to;
+    if (t.wb_page_to && (lastPage === null || t.wb_page_to > lastPage)) lastPage = t.wb_page_to;
+  }
+  const nums = problemNumbers(wb.units);
+  const doneCount = nums.filter((n) => n <= lastNo).length;
+  return { lastNo, lastPage, doneCount };
+}
+
+/** 진도 % — 쪽 분량으로 푸는 문제집(쪽 분량 과제가 있고 단원마다 쪽을 적음)은 쪽으로, 아니면 문제 수로 */
+export function bookProgress(wb: Workbook, tasks: WbTask[]): { pct: number; text: string; pr: Progress } {
+  const pr = progressOf(wb, tasks);
+  const byPage = tasks.some((t) => t.workbook_id === wb.id && t.wb_mode === "pages") && hasPages(wb);
+  if (byPage) {
+    const p0 = firstPage(wb);
+    const total = lastPageOf(wb) - p0 + 1;
+    const done = pr.lastPage ? Math.max(0, Math.min(total, pr.lastPage - p0 + 1)) : 0;
+    return { pct: Math.round((done / Math.max(1, total)) * 100), text: `${done}/${total}쪽`, pr };
+  }
+  const total = totalProblems(wb);
+  return { pct: total ? Math.round((pr.doneCount / total) * 100) : 0, text: `${pr.doneCount}/${total}문제`, pr };
+}
+
+export type Plan = {
+  /** 문제 분량: 풀 문제 번호 (쪽 분량은 채점 전엔 비어 있음) */
+  from: number;
+  to: number;
+  numbers: number[];
+  pageFrom: number | null;
+  pageTo: number | null;
+  finished: boolean;
+};
+
+const EMPTY: Plan = { from: 0, to: 0, numbers: [], pageFrom: null, pageTo: null, finished: false };
+
+/** 이 과제가 풀 범위. 끝낸 과제는 남겨 둔 범위, 아니면 지금 진도 다음부터 분량만큼 (이어서 풀기) */
+export function planOf(
+  wb: Workbook,
+  task: Pick<WbTask, "id" | "done" | "wb_mode" | "wb_amount" | "wb_from" | "wb_to" | "wb_page_to"> & { wb_page_from?: number | null },
+  tasks: WbTask[],
+): Plan {
+  const nums = problemNumbers(wb.units);
+  if (task.done && (task.wb_to || task.wb_page_to)) {
+    const numbers = task.wb_from && task.wb_to ? nums.filter((n) => n >= task.wb_from! && n <= task.wb_to!) : [];
+    return { from: task.wb_from ?? 0, to: task.wb_to ?? 0, numbers, pageFrom: task.wb_page_from ?? null, pageTo: task.wb_page_to ?? null, finished: false };
+  }
+  const pr = progressOf(wb, tasks, task.id);
+  const amount = Math.max(1, task.wb_amount || 10);
+  if (task.wb_mode === "pages") {
+    const start = pr.lastPage !== null ? pr.lastPage + 1 : Number.isFinite(firstPage(wb)) ? firstPage(wb) : 1;
+    const last = lastPageOf(wb);
+    if (last && start > last) return { ...EMPTY, finished: true };
+    const end = last ? Math.min(last, start + amount - 1) : start + amount - 1;
+    return { ...EMPTY, pageFrom: start, pageTo: end };
+  }
+  const rest = nums.filter((n) => n > pr.lastNo);
+  if (rest.length === 0) return { ...EMPTY, finished: true };
+  const list = rest.slice(0, amount);
+  return { ...EMPTY, from: list[0], to: list[list.length - 1], numbers: list };
+}
+
+/** "123~142번" · "p.34~37" · 끝낸 쪽 분량은 "p.34~37 · 123~142번" */
+export function planText(p: Plan, mode: WbMode): string {
+  if (p.finished) return "다 풀었어요";
+  const nums = p.from ? (p.from === p.to ? `${p.from}번` : `${p.from}~${p.to}번`) : "";
+  const pages = p.pageFrom && p.pageTo ? `p.${p.pageFrom}${p.pageTo !== p.pageFrom ? `~${p.pageTo}` : ""}` : p.pageTo ? `p.${p.pageTo}까지` : "";
+  if (mode === "pages") return [pages, nums].filter(Boolean).join(" · ") || "쪽 분량";
+  return nums || pages;
+}
+
+/** 끝낸 과제가 목표만큼 했는지 — 문제 분량은 푼 문제 수, 쪽 분량은 푼 쪽 수 */
+export function achieved(wb: Workbook, t: Pick<WbTask, "done" | "wb_mode" | "wb_amount" | "wb_from" | "wb_to" | "wb_page_to"> & { wb_page_from?: number | null }): { done: number; goal: number; unit: string } | null {
+  if (!t.done) return null;
+  if (t.wb_mode === "pages") {
+    if (!t.wb_page_to) return null;
+    const n = t.wb_page_from ? t.wb_page_to - t.wb_page_from + 1 : null;
+    return n === null ? null : { done: n, goal: t.wb_amount, unit: "쪽" };
+  }
+  if (!t.wb_from || !t.wb_to) return null;
+  const n = problemNumbers(wb.units).filter((x) => x >= t.wb_from! && x <= t.wb_to!).length;
+  return { done: n, goal: t.wb_amount, unit: "문제" };
+}
+
+/** "20/30문제" — 목표에 못 미치면 short */
+export function achievedText(a: { done: number; goal: number; unit: string } | null): { text: string; short: boolean } | null {
+  if (!a) return null;
+  return { text: `${a.done}/${a.goal}${a.unit}`, short: a.done < a.goal };
+}
+
+export const amountText = (mode: WbMode, amount: number) => (mode === "pages" ? `하루 ${amount}쪽` : `하루 ${amount}문제`);
+
+/** 문제집 목록 (보관한 것 빼고) — 루틴·플래너 고르기 칩용 */
+export function useActiveWorkbooks(): Workbook[] {
+  const [list, setList] = useState<Workbook[]>([]);
+  useEffect(() => {
+    let alive = true;
+    const load = () =>
+      loadWorkbooks().then(
+        (w) => alive && setList(w.filter((x) => !x.archived)),
+        () => {},
+      );
+    load();
+    window.addEventListener(WORKBOOKS_CHANGED, load);
+    return () => {
+      alive = false;
+      window.removeEventListener(WORKBOOKS_CHANGED, load);
+    };
+  }, []);
+  return list;
+}
+
+/** 밀린 복습이 많을 때 — 오늘 아직 안 끝낸 문제집 과제의 분량을 절반으로 (설계서 5절 따라잡기) */
+export async function halveToday(tasks: WbTask[], todayYmd: string): Promise<number> {
+  const list = tasks.filter((t) => t.task_date === todayYmd && !t.done && t.wb_amount > 1);
+  for (const t of list) {
+    const { error } = await supabase().from("tasks").update({ wb_amount: Math.ceil(t.wb_amount / 2) }).eq("id", t.id);
+    if (error) throw error;
+  }
+  notifyWorkbooks();
+  return list.length;
+}

@@ -1,7 +1,39 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">대고 일품타</string>
-    <string name="title_activity_main">대고 일품타</string>
+    <string name="app_name">대품타</string>
+    <string name="title_activity_main">대품타</string>
     <string name="package_name">com.daegoilpumta.app</string>
     <string name="custom_url_scheme">com.daegoilpumta.app</string>
+    <string name="widget_name">대품타 오늘 공부</string>
+    <string name="widget_description">오늘 순공·이번 주·공부 중 시계·과목별 시간·디데이·과제를 한눈에</string>
+    <string name="widget_week_name">대품타 이번 주 그래프</string>
+    <string name="widget_week_desc">최근 7일 과목별 공부 시간 막대와 하루 평균선</string>
+    <string name="widget_ring_name">대품타 오늘 링</string>
+    <string name="widget_ring_desc">오늘 과목별 공부를 링으로 — 12시간이면 한 바퀴, 공부 중이면 흐르는 시계</string>
+    <string name="widget_grass_name">대품타 공부 잔디</string>
+    <string name="widget_grass_desc">최근 16주 날마다 공부한 양과 연속 공부 일수</string>
+    <string name="widget_dday_name">대품타 디데이</string>
+    <string name="widget_dday_desc">가장 가까운 시험·디데이를 크게</string>
+    <string name="widget_quick_name">대품타 빠른 시작</string>
+    <string name="widget_quick_desc">과목을 누르면 바로 그 과목 타이머가 시작돼요</string>
+    <string name="widget_city_name">대품타 공부 도시</string>
+    <string name="widget_city_desc">최근 14일이 건물, 공부한 만큼 창문에 불이 켜지는 강가 야경</string>
+    <string name="widget_desk_name">대품타 공부방 창가</string>
+    <string name="widget_desk_desc">공부할수록 밝아지는 스탠드와 이번 주 과목별로 쌓인 책</string>
+    <string name="widget_jars_name">대품타 반딧불 병</string>
+    <string name="widget_jars_desc">공부 20분마다 반딧불 한 마리, 최근 7일을 유리병 7개에</string>
+    <string name="widget_train_name">대품타 공부 열차</string>
+    <string name="widget_train_desc">최근 7일이 객차 7량, 공부한 날일수록 불 켜진 밤 열차</string>
+    <string name="widget_moon_name">대품타 오늘의 달</string>
+    <string name="widget_moon_desc">오늘 공부한 만큼 차오르는 달, 12시간을 채우면 보름달</string>
+    <string name="widget_lecture_name">대품타 인강</string>
+    <string name="widget_lecture_desc">듣는 커리마다 진도·남은 강·예상 완강일 (길게 눌러 설정에서 다른 인강 그림으로)</string>
+    <string name="widget_lecture_ring_name">대품타 인강 진도</string>
+    <string name="widget_lecture_ring_desc">가장 최근에 들은 커리의 진도 고리와 예상 완강일</string>
+    <string name="widget_dday_orbit_name">대품타 디데이 공전</string>
+    <string name="widget_dday_orbit_desc">행성이 궤도를 한 바퀴 돌아 깃발에 닿으면 디데이</string>
+    <string name="widget_dday_sand_name">대품타 디데이 모래시계</string>
+    <string name="widget_dday_sand_desc">남은 날만큼 위에 남은 모래가 디데이를 향해 떨어져요</string>
+    <string name="widget_dday_solar_name">대품타 디데이 행성계</string>
+    <string name="widget_dday_solar_desc">해 = 오늘, 디데이마다 행성 하나 — 해에 가까울수록 곧</string>
 </resources>

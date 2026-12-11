@@ -3,8 +3,9 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useAuth } from "@/components/AuthProvider";
 import { koreanError } from "@/lib/supabase";
-import { endSession, loadWeekSessions, startSession, summarize, type StudySession, type StudySummary } from "@/lib/study";
+import { endSession, loadWeekSessions, startSession, summarize, type StartOptions, type StudySession, type StudySummary } from "@/lib/study";
 import type { Subject } from "@/lib/subjects";
+import { judgeAway, readScreenInfo } from "@/lib/screenAway";
 
 const AWAY_LIMIT_MS = 30_000;
 const OFFSET_KEY = "study:clockOffset"; // 서버 시각 − 기기 시각 (표시용)
@@ -18,8 +19,8 @@ type StudyContext = {
   awayCount: number;
   notice: string | null;
   busy: boolean;
-  /** taskId: 플래너 과제와 연결해서 시작 */
-  start: (subject: Subject, taskId?: string | null) => Promise<void>;
+  /** taskId: 플래너 과제와 연결, detail: 세부 항목, lecture: 인강 */
+  start: (subject: Subject, opts?: StartOptions) => Promise<void>;
   stop: () => Promise<void>;
   /** 순위 등 다른 화면이 기록이 바뀐 걸 알 수 있게 — 저장할 때마다 1씩 오른다 */
   version: number;
@@ -111,12 +112,12 @@ export default function StudyProvider({ children }: { children: ReactNode }) {
   );
 
   const start = useCallback(
-    async (subject: Subject, taskId?: string | null) => {
+    async (subject: Subject, opts?: StartOptions) => {
       setBusy(true);
       setNotice(null);
       try {
         const before = Date.now();
-        const s = await startSession(subject, taskId);
+        const s = await startSession(subject, opts);
         // 서버가 찍은 시작 시각으로 기기 시계와의 차이를 잰다 (왕복 시간의 절반만큼 보정)
         const after = Date.now();
         const off = Date.parse(s.started_at) - (before + after) / 2;
@@ -141,19 +142,24 @@ export default function StudyProvider({ children }: { children: ReactNode }) {
     [],
   );
 
-  // 이탈 감지 — 다른 앱으로 가면 횟수를 세고, 30초 넘게 비우면 벗어난 순간으로 자동 정지
+  // 이탈 감지 — 다른 앱으로 가면 횟수를 세고, 30초 넘게 비우면 벗어난 순간으로 자동 정지.
+  // 화면만 끈 건 이탈이 아니다(안드로이드 APK — lib/screenAway.ts): 꺼져 있던 동안은 그대로 흐르고, 다시 켠 순간부터 센다
   useEffect(() => {
     if (!running) return;
     const onVis = () => {
       if (document.hidden) {
         leftAt.current = Date.now();
-        setAwayCount((c) => c + 1);
       } else if (leftAt.current) {
         const t = leftAt.current;
         leftAt.current = null;
-        if (Date.now() - t > AWAY_LIMIT_MS) {
-          stopAt(t).then(() => setNotice("30초 넘게 앱을 벗어나서 자동으로 멈췄어요. 벗어난 시간은 빠졌어요."));
-        }
+        readScreenInfo().then((info) => {
+          const now = Date.now();
+          const { from, counted } = judgeAway(t, now, info);
+          if (counted) setAwayCount((c) => c + 1);
+          if (now - from > AWAY_LIMIT_MS) {
+            stopAt(from).then(() => setNotice("30초 넘게 앱을 벗어나서 자동으로 멈췄어요. 벗어난 시간은 빠졌어요."));
+          }
+        });
       }
     };
     document.addEventListener("visibilitychange", onVis);

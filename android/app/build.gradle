@@ -7,8 +7,9 @@ android {
         applicationId "com.daegoilpumta.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        // GitHub Actions에서 만들 때마다 1씩 커진다 → 새 APK가 "업데이트"로 깔린다 (서명 키는 .github/workflows/apk.yml에서 고정)
+        versionCode((System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger() + 1)
+        versionName("1.0." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0"))
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -16,7 +17,23 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    // 서명 키 고정 (2026-12-06): GitHub Actions가 저장소 Secret의 키를 DAEPUMTA_KEYSTORE 경로에 풀어 둔다.
+    // ~/.android/debug.keystore에 두는 방식은 Actions에서 빌드 도구가 읽지 않아 실행마다 키가 달라졌다(덮어 깔기 실패) → 직접 지정.
+    signingConfigs {
+        debug {
+            def ks = System.getenv("DAEPUMTA_KEYSTORE")
+            if (ks && file(ks).exists()) {
+                storeFile file(ks)
+                storePassword "android"
+                keyAlias "androiddebugkey"
+                keyPassword "android"
+            }
+        }
+    }
     buildTypes {
+        debug {
+            signingConfig signingConfigs.debug
+        }
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'

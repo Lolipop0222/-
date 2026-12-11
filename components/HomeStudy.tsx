@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Play, Trophy } from "lucide-react";
+import { ChevronRight, Play } from "lucide-react";
+import { ThemeIcon } from "@/lib/themeIcons";
 import { useStudy } from "@/components/StudyProvider";
 import { Badge, Card } from "@/components/ui";
 import { hm, hms } from "@/lib/format";
@@ -11,28 +12,12 @@ import { RANKED_SUBJECTS, SUBJECT_COLOR } from "@/lib/subjects";
 
 const DAILY_GOAL_SEC = 5 * 3600;
 
-/** 홈의 공부 카드들 — 오늘 공부 시간(과목별), 이번 주 합계, 전교 순위 */
+/** 홈의 오늘 공부 카드 — 오늘 공부 시간(과목별)과 공부 시작 */
 export default function HomeStudy() {
   const study = useStudy();
-  const { todaySec, todayBySubject, weekSec, weekDays } = study.summary;
+  const { todaySec, todayBySubject } = study.summary;
   const goalPct = Math.min(100, Math.round((todaySec / DAILY_GOAL_SEC) * 100));
   const studied = RANKED_SUBJECTS.filter((s) => todayBySubject[s] >= 60);
-
-  // 전교 순위 — 기록이 저장될 때마다 다시 읽는다
-  const [rank, setRank] = useState<{ me: RankRow; ahead?: RankRow; total: number } | null>(null);
-  useEffect(() => {
-    let alive = true;
-    getRanking("school", null).then(
-      (rows) => {
-        const i = rows.findIndex((r) => r.is_me);
-        if (alive && i >= 0) setRank({ me: rows[i], ahead: rows.slice(0, i).reverse().find((r) => r.total_sec > rows[i].total_sec), total: rows.length });
-      },
-      () => {},
-    );
-    return () => {
-      alive = false;
-    };
-  }, [study.version]);
 
   return (
     <>
@@ -64,8 +49,16 @@ export default function HomeStudy() {
         ) : (
           <p className="mt-3 text-[12px] text-faint">오늘은 아직 기록이 없어요</p>
         )}
-        {study.summary.todayEtcSec >= 60 && (
-          <p className="mt-2 text-[12px] text-faint">+ 기타 {hm(study.summary.todayEtcSec)} (순위 제외)</p>
+        {(study.summary.todayLectureSec >= 60 || study.summary.todayEtcSec >= 60) && (
+          <p className="mt-2 text-[12px] text-faint">
+            {[
+              study.summary.todayLectureSec >= 60 ? `+ 인강 ${hm(study.summary.todayLectureSec)}` : null,
+              study.summary.todayEtcSec >= 60 ? `+ 기타 ${hm(study.summary.todayEtcSec)}` : null,
+            ]
+              .filter(Boolean)
+              .join(" · ")}{" "}
+            (총 공부 시간·순위 제외)
+          </p>
         )}
 
         <Link
@@ -88,58 +81,100 @@ export default function HomeStudy() {
         </Link>
       </Card>
 
-      {/* 이번 주 / 내 순위 */}
-      <div className="grid grid-cols-2 gap-3">
-        <Card>
-          <p className="text-[13px] text-muted">이번 주 합계</p>
-          <p className="num mt-1 text-[20px] font-bold">{study.ready ? hm(weekSec) : "–"}</p>
-          <WeekBars days={weekDays} />
-        </Card>
-        <Link href="/timer#ranking">
-          <Card className="h-full">
-            <p className="flex items-center gap-1 text-[13px] text-muted">
-              <Trophy size={14} className="text-warn" /> 전교 순위
-            </p>
-            {rank ? (
-              <>
-                <p className="num mt-1 text-[20px] font-bold">
-                  {rank.me.rank}
-                  <span className="text-[14px] font-medium text-muted">위 / {rank.total}명</span>
-                </p>
-                <p className="mt-3 text-[12px] leading-snug text-muted">
-                  {rank.ahead ? (
-                    <>
-                      앞사람과 <span className="font-semibold text-accent">{hm(rank.ahead.total_sec - rank.me.total_sec)}</span> 차이
-                    </>
-                  ) : rank.me.total_sec > 0 ? (
-                    "지금 1등이에요!"
-                  ) : (
-                    "공부를 시작하면 순위에 올라가요"
-                  )}
-                </p>
-              </>
-            ) : (
-              <p className="num mt-1 text-[20px] font-bold text-faint">–</p>
-            )}
-          </Card>
-        </Link>
-      </div>
     </>
   );
 }
 
-function WeekBars({ days }: { days: number[] }) {
-  const max = Math.max(...days, 1);
+const DOW = ["월", "화", "수", "목", "금", "토", "일"];
+
+/** 홈의 이번 주 통계(크게, /stats로) + 전교 순위 한 줄 */
+export function HomeWeek() {
+  const study = useStudy();
+  const { weekSec, weekDays } = study.summary;
+  // 전교 순위 — 기록이 저장될 때마다 다시 읽는다
+  const [rank, setRank] = useState<{ me: RankRow; ahead?: RankRow; total: number } | null>(null);
+  useEffect(() => {
+    let alive = true;
+    getRanking("school", null).then(
+      (rows) => {
+        const i = rows.findIndex((r) => r.is_me);
+        if (alive && i >= 0) setRank({ me: rows[i], ahead: rows.slice(0, i).reverse().find((r) => r.total_sec > rows[i].total_sec), total: rows.length });
+      },
+      () => {},
+    );
+    return () => {
+      alive = false;
+    };
+  }, [study.version]);
+
+  const [todayIdx, setTodayIdx] = useState(-1);
+  useEffect(() => {
+    const id = setTimeout(() => setTodayIdx((new Date(Date.now() + 9 * 3600_000).getUTCDay() + 6) % 7), 0);
+    return () => clearTimeout(id);
+  }, []);
+  const studiedDays = weekDays.filter((s) => s >= 60).length;
+  const avg = studiedDays ? Math.round(weekSec / Math.max(1, todayIdx + 1)) : 0;
+  const max = Math.max(...weekDays, 1);
+
   return (
-    <div className="mt-3 flex h-8 items-end gap-1">
-      {days.map((sec, i) => (
-        <div key={i} className="flex h-full flex-1 flex-col justify-end">
-          <div
-            className={`w-full rounded-sm ${sec > 0 ? "bg-accent" : "bg-surface-2"}`}
-            style={{ height: `${Math.max(8, (sec / max) * 100)}%`, opacity: sec > 0 ? 0.4 + (sec / max) * 0.6 : 1 }}
-          />
-        </div>
-      ))}
-    </div>
+    <>
+      <Link href="/stats" className="block">
+        <Card flush className="p-5 active:bg-surface-2">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <p className="flex items-center gap-1.5 text-[13px] text-muted">
+                <ThemeIcon slot="stats" size={15} className="text-accent" /> 이번 주 공부
+              </p>
+              <p className="num mt-1 text-[26px] font-bold leading-tight">{study.ready ? hm(weekSec) : "–"}</p>
+              <p className="mt-0.5 text-[12px] text-muted">
+                {study.ready && weekSec > 0 ? `하루 평균 ${hm(avg)} · ${studiedDays}일 공부` : "월요일부터 쌓여요"}
+              </p>
+            </div>
+            <span className="flex shrink-0 items-center gap-0.5 rounded-full bg-accent-soft px-2.5 py-1 text-[12px] font-bold text-accent">
+              통계 보기 <ChevronRight size={14} />
+            </span>
+          </div>
+          <div className="mt-4 flex h-20 items-end gap-1.5">
+            {weekDays.map((sec, i) => (
+              <div key={i} className="flex h-full flex-1 flex-col items-center justify-end gap-1">
+                <div
+                  className={`w-full rounded-md ${sec > 0 ? "bg-accent" : "bg-surface-2"}`}
+                  style={{ height: `${Math.max(6, (sec / max) * 100)}%`, opacity: sec > 0 ? (i === todayIdx ? 1 : 0.45 + (sec / max) * 0.4) : 1 }}
+                  title={`${DOW[i]} ${hm(sec)}`}
+                />
+                <span className={`text-[11px] ${i === todayIdx ? "font-bold text-accent" : "text-faint"}`}>{DOW[i]}</span>
+              </div>
+            ))}
+          </div>
+        </Card>
+      </Link>
+
+      <Link href="/timer#ranking" className="block">
+        <Card className="flex items-center gap-3 py-3 active:bg-surface-2">
+          <ThemeIcon slot="rank" size={18} className="shrink-0 text-warn" />
+          <p className="text-[13px] text-muted">전교 순위</p>
+          {rank ? (
+            <p className="num min-w-0 flex-1 truncate text-right text-[13px]">
+              <b className="text-[16px]">{rank.me.rank}</b>
+              <span className="text-muted">위 / {rank.total}명</span>
+              <span className="ml-2 text-[12px] text-muted">
+                {rank.ahead ? (
+                  <>
+                    앞사람과 <span className="font-semibold text-accent">{hm(rank.ahead.total_sec - rank.me.total_sec)}</span>
+                  </>
+                ) : rank.me.total_sec > 0 ? (
+                  "지금 1등!"
+                ) : (
+                  ""
+                )}
+              </span>
+            </p>
+          ) : (
+            <p className="flex-1 text-right text-[13px] text-faint">–</p>
+          )}
+          <ChevronRight size={18} className="shrink-0 text-faint" />
+        </Card>
+      </Link>
+    </>
   );
 }

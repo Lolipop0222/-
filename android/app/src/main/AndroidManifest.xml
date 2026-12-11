@@ -1,6 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- 밤 풍경 위젯 그림을 홈 화면 앱(런처)에 읽기 권한을 주려고 런처 목록을 본다 (SceneWidget.grant) -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.HOME" />
+        </intent>
+    </queries>
+
+    <!-- 문제집 복습 알림 (2026-12-10, ReviewNotify.java) — Android 13+는 처음에 허용을 묻는다, 기기를 다시 켜면 알람을 다시 건다 -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
     <application
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
@@ -33,6 +45,209 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths"></meta-data>
         </provider>
+
+        <!-- 복습 알림 알람·재부팅 (2026-12-10) -->
+        <receiver
+            android:name=".ReviewAlarmReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- 홈 화면 위젯 (2026-12-06, StudyWidget.java · res/xml/study_widget_info.xml) -->
+        <receiver
+            android:name=".StudyWidget"
+            android:exported="false"
+            android:label="@string/widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/study_widget_info" />
+        </receiver>
+        <!-- 그래프·빠른 시작 위젯 (2026-12-06 추가, WidgetKit.java · WidgetArt.java) -->
+        <receiver
+            android:name=".WeekWidget"
+            android:exported="false"
+            android:label="@string/widget_week_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_week_info" />
+        </receiver>
+        <receiver
+            android:name=".RingWidget"
+            android:exported="false"
+            android:label="@string/widget_ring_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_ring_info" />
+        </receiver>
+        <receiver
+            android:name=".GrassWidget"
+            android:exported="false"
+            android:label="@string/widget_grass_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_grass_info" />
+        </receiver>
+        <receiver
+            android:name=".DdayWidget"
+            android:exported="false"
+            android:label="@string/widget_dday_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_dday_info" />
+        </receiver>
+        <receiver
+            android:name=".QuickWidget"
+            android:exported="false"
+            android:label="@string/widget_quick_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_quick_info" />
+        </receiver>
+        <!-- 밤 풍경 위젯 (2026-12-06, SceneWidget.java — 그림은 웹이 구워 넘김) -->
+        <!-- 밤 풍경 위젯 설정: 어떤 그림을 띄울지 고르기 (위젯을 길게 눌러 「설정」) -->
+        <activity
+            android:name=".SceneConfigActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+        <receiver
+            android:name=".CityWidget"
+            android:exported="false"
+            android:label="@string/widget_city_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_city_info" />
+        </receiver>
+        <receiver
+            android:name=".DeskWidget"
+            android:exported="false"
+            android:label="@string/widget_desk_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_desk_info" />
+        </receiver>
+        <receiver
+            android:name=".JarsWidget"
+            android:exported="false"
+            android:label="@string/widget_jars_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_jars_info" />
+        </receiver>
+        <receiver
+            android:name=".TrainWidget"
+            android:exported="false"
+            android:label="@string/widget_train_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_train_info" />
+        </receiver>
+        <receiver
+            android:name=".MoonWidget"
+            android:exported="false"
+            android:label="@string/widget_moon_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_moon_info" />
+        </receiver>
+        <!-- 인강 위젯 (2026-12-07, SceneWidget — 그림은 웹 components/scenes/LectureScenes.tsx) -->
+        <receiver
+            android:name=".LectureWidget"
+            android:exported="false"
+            android:label="@string/widget_lecture_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_lecture_info" />
+        </receiver>
+        <receiver
+            android:name=".LectureRingWidget"
+            android:exported="false"
+            android:label="@string/widget_lecture_ring_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_lecture_ring_info" />
+        </receiver>
+        <!-- 디데이 그림 위젯 (2026-12-11, SceneWidget — 그림은 웹 components/scenes/DdayScenes.tsx, 날짜별로 구워 둠) -->
+        <receiver
+            android:name=".DdayOrbitWidget"
+            android:exported="false"
+            android:label="@string/widget_dday_orbit_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_dday_orbit_info" />
+        </receiver>
+        <receiver
+            android:name=".DdaySandWidget"
+            android:exported="false"
+            android:label="@string/widget_dday_sand_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_dday_sand_info" />
+        </receiver>
+        <receiver
+            android:name=".DdaySolarWidget"
+            android:exported="false"
+            android:label="@string/widget_dday_solar_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_dday_solar_info" />
+        </receiver>
     </application>
 
     <!-- Permissions -->
