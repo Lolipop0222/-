@@ -26,7 +26,14 @@ export type SceneData = {
   st?: { today: number; recs: Rec[] };
   /** 인강 그림용 (12 전 DB·인강 표를 못 읽으면 없음 → 인강 그림은 "커리를 등록하면" 안내) */
   lec?: LecturePack;
+  /** 디데이 그림(DdayScenes.tsx)용 — 다가오는 디데이(오늘 포함), 가까운 순 */
+  dd?: SceneDday[];
 };
+
+export type SceneDday = { title: string; days: number };
+
+/** n일 뒤의 디데이 목록 (위젯이 앞날 그림을 미리 구울 때) — 지난 것은 뺀다 */
+export const shiftDdays = (dd: SceneDday[] | undefined, n: number) => (dd ?? []).map((x) => ({ ...x, days: x.days - n })).filter((x) => x.days >= 0);
 
 const KST = 9 * 3600_000;
 
@@ -102,6 +109,12 @@ export function sampleSceneData(now: number): SceneData {
     running: null,
     st: { today, recs: sampleRecs(today) },
     lec: sampleLectures(today),
+    dd: [
+      { title: "기말고사", days: 12 },
+      { title: "모의고사", days: 27 },
+      { title: "방학", days: 45 },
+      { title: "수능", days: 340 },
+    ],
   };
 }
 

@@ -68,7 +68,9 @@ public class WidgetBridgePlugin extends Plugin {
                 }
             }
         }
-        out.put("_v", 5); // 5 (2026-12-07) = 풍경을 시간대 네 벌(<key>--night 등)로 받아 지금 시각에 맞는 것을 보여 줌
+        // 5 (2026-12-07) = 풍경을 시간대 네 벌(<key>--night 등)로 받아 지금 시각에 맞는 것을 보여 줌
+        // 6 (2026-12-11) = 디데이 그림을 날짜별(<key>--d20261211)로 받아 오늘 것을 보여 줌
+        out.put("_v", 6);
         out.put("_px", px);
         out.put("_dbg", dbg);
         call.resolve(out);

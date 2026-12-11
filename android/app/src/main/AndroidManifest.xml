@@ -214,6 +214,40 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_lecture_ring_info" />
         </receiver>
+        <!-- 디데이 그림 위젯 (2026-12-11, SceneWidget — 그림은 웹 components/scenes/DdayScenes.tsx, 날짜별로 구워 둠) -->
+        <receiver
+            android:name=".DdayOrbitWidget"
+            android:exported="false"
+            android:label="@string/widget_dday_orbit_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_dday_orbit_info" />
+        </receiver>
+        <receiver
+            android:name=".DdaySandWidget"
+            android:exported="false"
+            android:label="@string/widget_dday_sand_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_dday_sand_info" />
+        </receiver>
+        <receiver
+            android:name=".DdaySolarWidget"
+            android:exported="false"
+            android:label="@string/widget_dday_solar_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_dday_solar_info" />
+        </receiver>
     </application>
 
     <!-- Permissions -->

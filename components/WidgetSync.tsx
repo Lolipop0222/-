@@ -11,7 +11,7 @@ import { RANKED_SUBJECTS } from "@/lib/subjects";
 import { supabase } from "@/lib/supabase";
 import { useDdays } from "@/lib/useDdays";
 import { hasWidget, installedScenes, pushSceneCatalog, pushScenes, pushWidget } from "@/lib/widget";
-import { sceneData, type LecturePack } from "@/lib/scenes";
+import { sceneData, shiftDdays, type LecturePack } from "@/lib/scenes";
 
 /**
  * 안드로이드 홈 화면 위젯에 오늘 공부 정보를 넘긴다 (layout). APK(위젯 플러그인이 있는 앱)에서 로그인했을 때만 움직인다.
@@ -52,6 +52,9 @@ function saveBaked(uid: string, m: Baked) {
 }
 /** 앱을 연 뒤 이만큼은 그림을 굽지 않는다 — 처음 화면·첫 터치가 먼저 */
 const BAKE_DELAY_MS = 8000;
+/** 디데이 그림(dated)은 앞으로 이만큼 날짜별로 구워 둔다 — 앱을 며칠 안 열어도 숫자가 맞게. 앞 이틀만 움직이고 나머지는 한 장 */
+const DATED_DAYS = 14;
+const DATED_ANIM_DAYS = 2;
 /** 지금 시간대가 아닌 그림(새벽·낮·노을·밤 중 셋)은 이만큼에 한 번만 새로 굽는다 */
 const LAZY_PHASE_MS = 3 * 3600_000;
 /** 배포가 바뀌면(그림 모양이 바뀌었을 수 있음) 한 번 다시 굽는다 */
@@ -174,7 +177,9 @@ function Sync() {
         }
         if (keys.length) {
           const runSubj = running && !running.lecture && running.subject !== "기타" ? running.subject : null;
-          const sd = sceneData(days, dayNo, now, runSubj, streaks(days, dayNo).current, recs, lec, runSubj ? study.elapsed : 0);
+          const sd = { ...sceneData(days, dayNo, now, runSubj, streaks(days, dayNo).current, recs, lec, runSubj ? study.elapsed : 0), dd: upcoming.map((x) => ({ title: x.i.title, days: x.d })) };
+          // 디데이 그림 서명 — 디데이 날짜(상대 날 수가 아니라)로 만들어 같은 날짜 그림은 다음 날 다시 굽지 않는다
+          const ddSig = JSON.stringify([ART_VER, version, upcoming.map((x) => [x.i.title, x.i.date])]);
           const lecSig = lec ? [lec.courses.map((x) => `${x.id}${x.total}${x.base_count}${x.archived}${x.target_date}${x.title}`).join(), lec.logs.map((x) => `${x.day}${x.count}`).join(), lec.sessions.length] : 0;
           // 공부 중이면 5분 단위로만 다시 굽는다 (움직임 여러 장은 무거워서).
           // APK _v 5(2026-12-07, 사용자: "위젯에서 시간에 따라서 바깥 낮과 밤 풍경이 달라지도록")는 풍경을 새벽·낮·노을·밤 네 벌로 받아
@@ -183,14 +188,32 @@ function Sync() {
           const dataSig = JSON.stringify([ART_VER, version, sd.running, Math.round(s.todaySec / (runSubj ? 300 : 60)), sd.days.map((x) => Math.round(x.total / 60)), lecSig, phased ? 0 : sd.hour]);
           const [{ sceneByKey }, { PHASES, PHASE_HOUR, phaseOf }] = await Promise.all([import("@/components/scenes/registry"), import("@/components/scenes/kit")]);
           const cur = phaseOf(sd.hour);
-          const jobs: { k: string; sk: string; d: typeof sd; sig: string; lazy: boolean }[] = [];
+          const jobs: { k: string; sk: string; d: typeof sd; sig: string; lazy: boolean; still?: boolean }[] = [];
           for (const k of keys) {
             const def = sceneByKey(k);
             const sig = dataSig + JSON.stringify(px[k] ?? null);
+            if (def?.dated) {
+              // 디데이 (2026-12-11): APK _v 6이면 앞으로 2주를 날짜별로(<key>--d20261211) — APK가 오늘 것을 고르고 자정에 바꾼다.
+              // 예전 APK는 오늘 한 벌(날이 바뀌면 앱을 열 때까지 어제 숫자)
+              const psig = ddSig + JSON.stringify(px[k] ?? null);
+              if (version >= 6) {
+                for (let i = 0; i < DATED_DAYS; i++) {
+                  const still = i >= DATED_ANIM_DAYS;
+                  jobs.push({ k, sk: `${k}--d${dayToYmd(dayNo + i).replace(/-/g, "")}`, d: { ...sd, dd: shiftDdays(sd.dd, i) }, sig: psig + (still ? "s" : "a"), lazy: false, still });
+                }
+              } else jobs.push({ k, sk: k, d: sd, sig: psig + today, lazy: false });
+              continue;
+            }
             if (phased && def && !def.still && !def.night) {
               // 지금 시간대부터
               for (const p of [cur, ...PHASES.filter((x) => x !== cur)]) jobs.push({ k, sk: `${k}--${p}`, d: { ...sd, hour: PHASE_HOUR[p] }, sig, lazy: p !== cur });
             } else jobs.push({ k, sk: k, d: sd, sig, lazy: false });
+          }
+          // 지난 날짜의 디데이 그림 기록은 버린다 (APK도 지운다)
+          const todayYmd = today.replace(/-/g, "");
+          for (const sk of [...bakedMap.keys()]) {
+            const m = /--d(\d{8})$/.exec(sk);
+            if (m && m[1] < todayYmd) bakedMap.delete(sk);
           }
           const todo = jobs.filter((j) => {
             const b = bakedMap.get(j.sk);
@@ -206,7 +229,7 @@ function Sync() {
               for (const j of todo) {
                 try {
                   // v3 이상: 24장(200ms), v2: 32장(150ms) — 둘 다 한 바퀴 4.8초. 위젯 실제 크기에 맞춰 굽는다(v3부터 알려 줌)
-                  const frames = await renderSceneFrames(j.k, j.d, !anim ? 1 : version >= 3 ? 24 : 32, px[j.k]);
+                  const frames = await renderSceneFrames(j.k, j.d, !anim || j.still ? 1 : version >= 3 ? 24 : 32, px[j.k]);
                   if (!frames.length) continue;
                   // 한 그림씩 넘긴다 — 다 굽기 전에도 먼저 끝난 위젯부터 바뀌게
                   await pushScenes(anim ? { frames: { [j.sk]: frames } } : { images: { [j.sk]: frames[0] } });

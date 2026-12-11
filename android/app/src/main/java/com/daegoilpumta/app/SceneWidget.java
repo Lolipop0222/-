@@ -18,6 +18,7 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.util.Calendar;
 import java.util.List;
+import java.util.Map;
 import java.util.TimeZone;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -39,6 +40,10 @@ import org.json.JSONObject;
  *   웹이 풍경을 새벽·낮·노을·밤 네 벌로 구워 <key>--dawn 같은 이름으로 넘긴다(installed()의 _v 5). 그리면서 지금 한국 시각의
  *   시간대(phaseNow — 웹 kit.tsx phaseOf와 같은 경계 4·7·17·20시)를 골라 보여 주고, 다음 경계에 다시 그리도록 알람을 건다
  *   (앱을 안 열어도 바뀜). 그 시간대 그림이 없으면(통계 그림·늘 밤인 그림·예전 웹) <key> 한 벌을 쓴다.
+ *
+ * 날짜별 그림 (2026-12-11, 디데이 — 사용자: "디데이 위젯, 모래시계가 떨어진다던가 행성 공전"):
+ *   디데이 숫자는 날이 바뀌면 달라지므로 웹이 앞으로 2주치를 <key>--d20261211 처럼 날짜별로 구워 넘기고(installed()의 _v 6),
+ *   그릴 때 오늘(한국 날짜) 것을 고른다(datedKey). 자정에도 다시 그린다. 지난 날짜 그림은 새로 받을 때 지운다.
  */
 public abstract class SceneWidget extends WidgetKit.ArtWidget {
 
@@ -57,7 +62,7 @@ public abstract class SceneWidget extends WidgetKit.ArtWidget {
     }
 
     static SceneWidget[] all() {
-        return new SceneWidget[] { new CityWidget(), new DeskWidget(), new JarsWidget(), new TrainWidget(), new MoonWidget(), new LectureWidget(), new LectureRingWidget() };
+        return new SceneWidget[] { new CityWidget(), new DeskWidget(), new JarsWidget(), new TrainWidget(), new MoonWidget(), new LectureWidget(), new LectureRingWidget(), new DdayOrbitWidget(), new DdaySandWidget(), new DdaySolarWidget() };
     }
 
     static SharedPreferences prefs(Context context) {
@@ -102,9 +107,35 @@ public abstract class SceneWidget extends WidgetKit.ArtWidget {
         return h >= 4 && h < 7 ? "dawn" : h >= 7 && h < 17 ? "day" : h >= 17 && h < 20 ? "dusk" : "night";
     }
 
-    /** 이 그림의 저장 이름 — 지금 시간대 것이 있으면 그것, 없으면 한 벌짜리, 그것도 없으면 아무 시간대나 */
+    /** 오늘 한국 날짜 "20261211" */
+    static String todayYmd() {
+        Calendar c = Calendar.getInstance(TimeZone.getTimeZone("Asia/Seoul"));
+        return String.format(java.util.Locale.ROOT, "%04d%02d%02d", c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH));
+    }
+
+    /** 날짜별 그림 중 오늘 것(없으면 오늘 전 가장 늦은 것, 그것도 없으면 가장 이른 것) — 날짜별 그림이 없으면 null */
+    static String datedKey(SharedPreferences p, String key) {
+        String prefix = "scene_n_" + key + "--d";
+        String today = todayYmd();
+        String lo = null;
+        String hi = null;
+        for (Map.Entry<String, ?> e : p.getAll().entrySet()) {
+            String name = e.getKey();
+            if (!name.startsWith(prefix) || !(e.getValue() instanceof Integer) || (Integer) e.getValue() <= 0) continue;
+            String ymd = name.substring(prefix.length());
+            if (ymd.compareTo(today) <= 0) {
+                if (lo == null || ymd.compareTo(lo) > 0) lo = ymd;
+            } else if (hi == null || ymd.compareTo(hi) < 0) hi = ymd;
+        }
+        String pick = lo != null ? lo : hi;
+        return pick == null ? null : key + "--d" + pick;
+    }
+
+    /** 이 그림의 저장 이름 — 날짜별 그림이면 오늘 것, 지금 시간대 것이 있으면 그것, 없으면 한 벌짜리, 그것도 없으면 아무 시간대나 */
     static String folderKey(Context context, String key) {
         SharedPreferences p = prefs(context);
+        String dated = datedKey(p, key);
+        if (dated != null) return dated;
         String now = key + "--" + phaseNow();
         if (p.getInt("scene_n_" + now, 0) > 0) return now;
         if (p.getInt("scene_n_" + key, 0) > 0) return key;
@@ -112,12 +143,12 @@ public abstract class SceneWidget extends WidgetKit.ArtWidget {
         return key;
     }
 
-    /** 다음 시간대 경계(한국 4·7·17·20시)에 밤 풍경 위젯들을 다시 그린다 — 대략 맞으면 되니 정확한 알람이 아닌 set() */
+    /** 다음 시간대 경계(한국 4·7·17·20시)와 자정(디데이 날짜별 그림)에 그림 위젯들을 다시 그린다 — 대략 맞으면 되니 정확한 알람이 아닌 set() */
     static void scheduleNext(Context context) {
         try {
             Calendar c = Calendar.getInstance(TimeZone.getTimeZone("Asia/Seoul"));
             int h = c.get(Calendar.HOUR_OF_DAY);
-            int next = h < 4 ? 4 : h < 7 ? 7 : h < 17 ? 17 : h < 20 ? 20 : 28;
+            int next = h < 4 ? 4 : h < 7 ? 7 : h < 17 ? 17 : h < 20 ? 20 : 24;
             c.set(Calendar.HOUR_OF_DAY, 0);
             c.set(Calendar.MINUTE, 0);
             c.set(Calendar.SECOND, 5);
@@ -158,7 +189,21 @@ public abstract class SceneWidget extends WidgetKit.ArtWidget {
         if (dst.exists() && !dst.renameTo(old)) deleteDir(dst);
         if (!tmp.renameTo(dst)) throw new IllegalStateException("rename");
         deleteDir(old);
-        prefs(context).edit().putInt("scene_n_" + key, pngs.size()).putLong("scene_ver_" + key, System.currentTimeMillis()).apply();
+        SharedPreferences.Editor ed = prefs(context).edit();
+        ed.putInt("scene_n_" + key, pngs.size()).putLong("scene_ver_" + key, System.currentTimeMillis());
+        // 날짜별 그림이면 같은 그림의 지난 날짜들을 지운다
+        int at = key.indexOf("--d");
+        if (at > 0 && key.length() == at + 11) {
+            String prefix = "scene_n_" + key.substring(0, at) + "--d";
+            String today = todayYmd();
+            for (String name : prefs(context).getAll().keySet()) {
+                if (!name.startsWith(prefix) || name.substring(prefix.length()).compareTo(today) >= 0) continue;
+                String gone = name.substring("scene_n_".length());
+                deleteDir(dir(context, gone));
+                ed.remove(name).remove("scene_ver_" + gone);
+            }
+        }
+        ed.apply();
     }
 
     static void deleteDir(File d) {

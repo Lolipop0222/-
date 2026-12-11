@@ -7,6 +7,7 @@ import { DAY_SCENES } from "@/components/scenes/BrightDay";
 import { DUSK_SCENES } from "@/components/scenes/BrightDusk";
 import { STAT_SCENES } from "@/components/scenes/StatScenes";
 import { LECTURE_SCENES } from "@/components/scenes/LectureScenes";
+import { DDAY_SCENES } from "@/components/scenes/DdayScenes";
 
 /** 위젯·통계 화면이 고를 수 있는 모든 풍경. key는 안드로이드 위젯 설정에서도 그대로 쓴다 (바꾸면 놓아 둔 위젯이 기본 그림으로 돌아감) */
 export type SceneDef = {
@@ -24,10 +25,12 @@ export type SceneDef = {
   still?: boolean;
   /** 늘 밤인 그림(오로라·스노우볼) — 시간대 색을 바꾸지 않고, 위젯도 한 벌만 굽는다 */
   night?: boolean;
+  /** 날짜가 바뀌면 그림이 달라짐(디데이) — 위젯은 앞으로 2주치를 날짜별로 구워 두고 APK가 오늘 것을 고른다 */
+  dated?: boolean;
 };
 
 /** 통계 「오늘의 풍경」에 바로 보이는 처음 5장 외의 풍경 (2026-12-06 후보 중 사용자가 고른 것) */
-export const MORE: SceneDef[] = [...MORE_SCENES, ...DAWN_SCENES, ...DAY_SCENES, ...DUSK_SCENES, ...STAT_SCENES, ...LECTURE_SCENES];
+export const MORE: SceneDef[] = [...MORE_SCENES, ...DAWN_SCENES, ...DAY_SCENES, ...DUSK_SCENES, ...STAT_SCENES, ...LECTURE_SCENES, ...DDAY_SCENES];
 export const ALL_SCENES: SceneDef[] = [...SCENES.map((s) => ({ ...s, mood: "night" as const })), ...MORE];
 export const sceneByKey = (key: string) => ALL_SCENES.find((s) => s.key === key);
 export const MOODS: { mood: Mood; label: string; sub: string }[] = [
@@ -37,4 +40,5 @@ export const MOODS: { mood: Mood; label: string; sub: string }[] = [
   { mood: "night", label: "밤", sub: "지금 시각에 따라 하늘이 바뀌는 밤 풍경" },
   { mood: "stats", label: "통계", sub: "공부 통계 그래프를 위젯 크기로 — 모든 테마에서 같은 밤색" },
   { mood: "lectures", label: "인강", sub: "인강 탭 통계 — 커리 진도·들은 강 수·순공과 인강" },
+  { mood: "dday", label: "디데이", sub: "다가오는 디데이까지 흐르는 시간 — 모래시계·행성 공전 (우주라 늘 밤)" },
 ];

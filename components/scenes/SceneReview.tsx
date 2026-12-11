@@ -13,6 +13,8 @@ import { dailySeries, dayNoStart, kstDayNo, streaks, toRecords } from "@/lib/sta
 import { loadSessionsSince, type StudySession } from "@/lib/study";
 import { koreanError } from "@/lib/supabase";
 import { installedScenes, type InstalledScenes } from "@/lib/widget";
+import { daysUntil } from "@/lib/dday";
+import { useDdays } from "@/lib/useDdays";
 
 const SOURCES = ["내 기록", "예시"] as const;
 /** 시간대 미리 보기 (2026-12-07, 위젯이 시각에 따라 낮·밤 풍경을 바꾸므로) */
@@ -25,6 +27,7 @@ const TIME_PHASE: Record<(typeof TIMES)[number], Phase | null> = { 지금: null,
  */
 export default function SceneReview() {
   const study = useStudy();
+  const ddays = useDdays();
   const [now, setNow] = useState<number | null>(null);
   const [sessions, setSessions] = useState<StudySession[] | null>(null);
   const [lec, setLec] = useState<LecturePack | null>(null);
@@ -73,8 +76,11 @@ export default function SceneReview() {
     // 통계 그림(12주 흐름·추세)까지 그리려고 16주를 읽는다
     const { recs } = toRecords(sessions);
     const days = dailySeries(recs, today - 111, today);
-    return sceneData(days, today, now, running, streaks(days, today).current, recs, lec, runSec);
-  }, [sessions, now, today, running, lec, runSec]);
+    const sd = sceneData(days, today, now, running, streaks(days, today).current, recs, lec, runSec);
+    // 디데이 그림용 — 다가오는 것만
+    const dd = ddays.today ? ddays.items.map((i) => ({ title: i.title, days: daysUntil(i.date, ddays.today) })).filter((x) => x.days >= 0) : [];
+    return { ...sd, dd };
+  }, [sessions, now, today, running, lec, runSec, ddays.items, ddays.today]);
   const base = source === "예시" && now !== null ? sampleSceneData(now) : mine;
   const tp = TIME_PHASE[time];
   const data = base && tp ? { ...base, hour: PHASE_HOUR[tp] } : base;

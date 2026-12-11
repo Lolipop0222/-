@@ -630,8 +630,8 @@ function SnowGlobe({ d, t }: P) {
 }
 
 /** mood = 그림의 시간대 (검토 화면에서 묶어 보여 줌). night = 지금 시각 따라 하늘이 바뀌는 밤 풍경 */
-export type Mood = "dawn" | "day" | "dusk" | "night" | "stats" | "lectures";
-/** night = 시간과 상관없이 늘 밤인 그림 — 위젯도 시간대마다 따로 굽지 않는다 (2026-12-11부터 이런 그림은 없음, 새로 만들 때 쓸 수 있게 남김) */
+export type Mood = "dawn" | "day" | "dusk" | "night" | "stats" | "lectures" | "dday";
+/** night = 시간과 상관없이 늘 밤인 그림 — 위젯도 시간대마다 따로 굽지 않는다 (풍경 중엔 2026-12-11부터 없음, 디데이 우주 그림만) */
 export type MoreSceneDef = { key: string; title: string; note: string; wide: boolean; path: string; mood: Mood; C: ComponentType<{ d: SceneData; t?: number }>; night?: boolean };
 
 export const MORE_SCENES: MoreSceneDef[] = [

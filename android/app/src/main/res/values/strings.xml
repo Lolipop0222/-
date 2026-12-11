@@ -30,4 +30,10 @@
     <string name="widget_lecture_desc">듣는 커리마다 진도·남은 강·예상 완강일 (길게 눌러 설정에서 다른 인강 그림으로)</string>
     <string name="widget_lecture_ring_name">대품타 인강 진도</string>
     <string name="widget_lecture_ring_desc">가장 최근에 들은 커리의 진도 고리와 예상 완강일</string>
+    <string name="widget_dday_orbit_name">대품타 디데이 공전</string>
+    <string name="widget_dday_orbit_desc">행성이 궤도를 한 바퀴 돌아 깃발에 닿으면 디데이</string>
+    <string name="widget_dday_sand_name">대품타 디데이 모래시계</string>
+    <string name="widget_dday_sand_desc">남은 날만큼 위에 남은 모래가 디데이를 향해 떨어져요</string>
+    <string name="widget_dday_solar_name">대품타 디데이 행성계</string>
+    <string name="widget_dday_solar_desc">해 = 오늘, 디데이마다 행성 하나 — 해에 가까울수록 곧</string>
 </resources>
