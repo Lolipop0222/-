@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { MonitorPlay, PenLine, Play, Square } from "lucide-react";
 import { ThemeIcon } from "@/lib/themeIcons";
 import { useAuth } from "@/components/AuthProvider";
@@ -12,14 +12,19 @@ import { kstToday } from "@/lib/dday";
 import { hm, hms } from "@/lib/format";
 import { ETC, RANKED_SUBJECTS, SUBJECTS, SUBJECT_COLOR, canLecture, detailsFor, missingTrackFor, type Subject } from "@/lib/subjects";
 import { usePlanner } from "@/lib/usePlanner";
+import { canTellScreenOff } from "@/lib/screenAway";
 import { addLectures, loadLogs, useActiveCourses } from "@/lib/lectures";
 
 /**
  * 공부 타이머. 시작·정지는 서버 시각으로 기록된다 (components/StudyProvider.tsx).
  * 배경은 검정, 숫자는 흰색으로 크게 — 자습실에서 어둡게 쓰는 화면.
  */
+const noSub = () => () => {};
+
 export default function StudyTimer() {
   const study = useStudy();
+  // 안드로이드 APK(새 버전)만 화면 꺼짐을 가린다 — 서버 렌더에서는 false
+  const screenOk = useSyncExternalStore(noSub, canTellScreenOff, () => false);
   const auth = useAuth();
   const { theme } = useTheme();
   const scene = hasTimerScene(theme); // 과목 테마면 그 과목다운 시계 판
@@ -266,6 +271,7 @@ export default function StudyTimer() {
         <p className="mt-4 flex items-center justify-center gap-1 text-[13px] text-faint">
           <ThemeIcon slot="away" size={14} /> 이탈 {running ? study.awayCount : 0}회 · 30초 넘게 벗어나면 자동 정지
         </p>
+        {screenOk && <p className="mt-1 text-center text-[12px] text-faint">화면만 끄는 건 괜찮아요 — 꺼 둔 동안에도 시간이 흘러요</p>}
       </div>
 
       {subject === ETC && (

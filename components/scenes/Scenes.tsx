@@ -12,7 +12,7 @@
 import { useId, useMemo } from "react";
 import { clockHm, type SceneData } from "@/lib/scenes";
 import { RANKED_SUBJECTS, SUBJECT_COLOR } from "@/lib/subjects";
-import { FULL_SEC, PAD, PHASE_HOUR, Header, SANS, Sky, TAU, f, flow, fullness, hash, outline, shortH, todayLevel, topIdx, wave } from "@/components/scenes/kit";
+import { FULL_SEC, PAD, Header, SANS, Sky, TAU, f, flow, fullness, hash, outline, phaseOf, shortH, todayLevel, topIdx, wave } from "@/components/scenes/kit";
 
 const subjColor = (k: number) => SUBJECT_COLOR[RANKED_SUBJECTS[k]];
 /** 모든 장면의 속성: d = 기록, t = 움직임 순간(0~1, 없으면 멈춤 — kit.tsx) */
@@ -521,11 +521,14 @@ export function TodayMoon({ d, t }: SceneProps) {
   const p = fullness(d.todaySec);
   const full = p >= 0.999;
   const rx = r * Math.abs(1 - 2 * p);
+  // 지금 시각의 하늘 (2026-12-11 사용자: "보름달 위젯이 시간에 따라 풍경이 안 바뀌어") — 낮엔 파란 하늘의 흰 낮달
+  const ph = phaseOf(d.hour);
+  const day = ph === "day";
   const lit = full
     ? `M${cx} ${cy - r}A${r} ${r} 0 1 1 ${cx} ${cy + r}A${r} ${r} 0 1 1 ${cx} ${cy - r}Z`
     : `M${cx} ${cy - r}A${r} ${r} 0 0 1 ${cx} ${cy + r}A${f(rx)} ${r} 0 0 ${p < 0.5 ? 0 : 1} ${cx} ${cy - r}Z`;
   return (
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox={`0 0 ${S} ${S}`} className="block h-auto w-full" fontFamily={SANS} role="img" aria-label="오늘의 달" data-ph="night">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox={`0 0 ${S} ${S}`} className="block h-auto w-full" fontFamily={SANS} role="img" aria-label="오늘의 달">
       <defs>
         <radialGradient id={`${id}glow`}>
           <stop offset="0.45" stopColor="var(--nt-moon)" stopOpacity={f(0.1 + 0.4 * p)} />
@@ -539,11 +542,12 @@ export function TodayMoon({ d, t }: SceneProps) {
           <path d={lit} />
         </clipPath>
       </defs>
-      <Sky id={id} hour={PHASE_HOUR.night} w={S} h={S} starsTo={140} t={t} />
-      <circle cx={cx} cy={cy} r={f(r * (full ? 2.1 : 1.8) * (1 + 0.04 * wave(t, 1)))} fill={`url(#${id}glow)`} />
-      <circle cx={cx} cy={cy} r={r} fill="var(--nt-moon-dark)" stroke="var(--nt-moon)" strokeOpacity={0.25} strokeWidth={0.8} />
+      <Sky id={id} hour={d.hour} w={S} h={S} starsTo={140} t={t} />
+      <circle cx={cx} cy={cy} r={f(r * (full ? 2.1 : 1.8) * (1 + 0.04 * wave(t, 1)))} fill={`url(#${id}glow)`} opacity={day ? 0.45 : ph === "night" ? 1 : 0.75} />
+      {/* 아직 안 찬 쪽 — 밤엔 어두운 달, 낮엔 하늘에 비치는 옅은 원 */}
+      <circle cx={cx} cy={cy} r={r} fill={day ? "var(--nt-star)" : "var(--nt-moon-dark)"} fillOpacity={day ? 0.2 : ph === "night" ? 1 : 0.8} stroke="var(--nt-moon)" strokeOpacity={day ? 0.5 : 0.25} strokeWidth={0.8} />
       {p > 0.005 && (
-        <g>
+        <g opacity={day ? 0.9 : 1}>
           <path d={lit} fill={`url(#${id}face)`} />
           <g clipPath={`url(#${id}lit)`} fill="var(--nt-moon-dark)" opacity={0.13}>
             <circle cx={86} cy={70} r={8} />
@@ -555,7 +559,7 @@ export function TodayMoon({ d, t }: SceneProps) {
         </g>
       )}
       {/* 구름 */}
-      <g fill="var(--nt-far)" opacity={0.92}>
+      <g fill={day ? "var(--nt-star)" : "var(--nt-far)"} opacity={day ? 0.85 : 0.92}>
         <g transform={`translate(${f(wave(t, 1) * 4)} 0)`}>
           <ellipse cx={150} cy={118} rx={26} ry={7} />
           <ellipse cx={138} cy={112} rx={13} ry={8} />
@@ -569,7 +573,7 @@ export function TodayMoon({ d, t }: SceneProps) {
       <text x={cx} y={162} textAnchor="middle" fontSize="15" fontWeight={800} fill="var(--nt-text)" {...outline}>
         오늘 {clockHm(d.todaySec)}
       </text>
-      <text x={cx} y={178} textAnchor="middle" fontSize="8.5" fill={full ? "var(--nt-glow)" : "var(--nt-muted)"} {...outline} strokeWidth={2.4}>
+      <text x={cx} y={178} textAnchor="middle" fontSize="8.5" fill={full ? "var(--nt-glow)" : ph === "night" ? "var(--nt-muted)" : "var(--nt-text)"} {...outline} strokeWidth={2.4}>
         {full ? "보름달이 떴어요" : `보름달까지 ${clockHm(FULL_SEC - d.todaySec)}`}
       </text>
       {d.running && (
@@ -586,6 +590,6 @@ export const SCENES = [
   { key: "desk", title: "공부방 창가", note: "오늘 공부할수록 스탠드가 밝아지고, 오늘 공부한 과목별로 책이 쌓여요", wide: true, path: "/timer", C: StudyDesk },
   { key: "jars", title: "반딧불 병", note: "공부 20분마다 반딧불 한 마리 — 최근 7일을 유리병 7개에 모아요", wide: true, path: "/stats", C: FireflyJars },
   { key: "train", title: "공부 열차", note: "최근 7일이 객차 7량 — 많이 한 날일수록 창문에 불이 많이 켜져요 (아래 띠 = 그날 가장 많이 한 과목)", wide: true, path: "/stats", C: NightTrain },
-  { key: "moon", title: "오늘의 달", note: "오늘 공부한 만큼 달이 차올라요. 12시간을 채우면 보름달", wide: false, path: "/timer", C: TodayMoon, night: true },
+  { key: "moon", title: "오늘의 달", note: "오늘 공부한 만큼 달이 차올라요. 12시간을 채우면 보름달", wide: false, path: "/timer", C: TodayMoon },
 ] as const;
 export type SceneKey = (typeof SCENES)[number]["key"];

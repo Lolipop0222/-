@@ -17,6 +17,8 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(WidgetBridgePlugin.class);
         // 문제집 복습 알림 (2026-12-10, ReviewNotifyPlugin)
         registerPlugin(ReviewNotifyPlugin.class);
+        // 화면 꺼짐과 다른 앱으로 간 것 가리기 — 화면을 꺼도 공부 시간이 흐르게 (2026-12-11, ScreenStatePlugin)
+        registerPlugin(ScreenStatePlugin.class);
         super.onCreate(savedInstanceState);
         // 앱이 꺼져 있을 때 위젯으로 열면: 그 화면을 바로 열고(?from=widget) 웹은 시작 로고 1.8초를 건너뛴다
         Intent intent = getIntent();
