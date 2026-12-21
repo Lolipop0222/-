@@ -56,6 +56,7 @@ export type Routine = {
 export type PlannerDay = { comment: string; memo: string };
 
 // 06-subjects 조각 전 DB에는 detail·lecture 열이 없다 → 없으면 예전 열로 다시
+const TASK_COLS_WB2: string = "id, task_date, title, subject, detail, lecture, done, routine_id, course_id, workbook_id, wb_mode, wb_amount, wb_from, wb_to, wb_page_from, wb_page_to, wb_round, wb_graded, wb_direct";
 const TASK_COLS_WB: string = "id, task_date, title, subject, detail, lecture, done, routine_id, course_id, workbook_id, wb_mode, wb_amount, wb_from, wb_to, wb_page_from, wb_page_to, wb_round, wb_graded";
 const TASK_COLS_WB1: string = "id, task_date, title, subject, detail, lecture, done, routine_id, course_id, workbook_id, wb_mode, wb_amount, wb_from, wb_to, wb_page_to, wb_graded";
 const TASK_COLS_COURSE: string = "id, task_date, title, subject, detail, lecture, done, routine_id, course_id";
@@ -90,13 +91,15 @@ export async function loadTasks(date: string): Promise<Task[]> {
   const sb = supabase();
   const m = await sb.rpc("materialize_routines", { p_date: date });
   if (m.error) throw m.error;
-  let res = await sb.from("tasks").select(TASK_COLS_WB).eq("task_date", date).eq("skipped", false).order("created_at");
+  let res = await sb.from("tasks").select(TASK_COLS_WB2).eq("task_date", date).eq("skipped", false).order("created_at");
+  if (isMissingColumn(res.error)) res = await sb.from("tasks").select(TASK_COLS_WB).eq("task_date", date).eq("skipped", false).order("created_at");
   if (isMissingColumn(res.error)) res = await sb.from("tasks").select(TASK_COLS_WB1).eq("task_date", date).eq("skipped", false).order("created_at");
   if (isMissingColumn(res.error)) res = await sb.from("tasks").select(TASK_COLS_COURSE).eq("task_date", date).eq("skipped", false).order("created_at");
   if (isMissingColumn(res.error)) res = await sb.from("tasks").select(TASK_COLS).eq("task_date", date).eq("skipped", false).order("created_at");
   if (isMissingColumn(res.error)) res = await sb.from("tasks").select(TASK_COLS_OLD).eq("task_date", date).eq("skipped", false).order("created_at");
   if (res.error) throw res.error;
-  return (res.data as unknown as Task[]).map(normalizeTask);
+  // 문제집 화면에서 바로 기록한 분량(wb_direct)은 플래너 할 일이 아니다
+  return (res.data as unknown as (Task & { wb_direct?: boolean })[]).filter((t) => !t.wb_direct).map(normalizeTask);
 }
 
 export async function addTask(date: string, title: string, subject: Subject | null, extra: TaskExtra = {}): Promise<Task> {

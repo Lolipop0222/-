@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { Archive, ArchiveRestore, ArrowLeft, BarChart3, BookOpen, Pause, Pencil, Play, RotateCcw, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, ArrowLeft, BarChart3, BookOpen, Pause, PenLine, Pencil, Play, RotateCcw, Trash2 } from "lucide-react";
 import { Badge, Card, ErrorText } from "@/components/ui";
 import WbPicker, { type WbChoice } from "@/components/workbooks/WbPicker";
 import { dayToYmd, mdOf, ymdToDay } from "@/lib/lectures";
@@ -34,12 +34,15 @@ export default function WorkbookDetail({
   onBack,
   onEdit,
   onGrade,
+  onRecord,
 }: {
   wb: Workbook;
   data: ReviewData;
   onBack: () => void;
   onEdit: () => void;
   onGrade: (t: WbTask) => void;
+  /** 플래너 없이 푼 만큼 바로 기록·채점 (2026-12-21) */
+  onRecord: () => void;
 }) {
   const today = data.today;
   const todayYmd = dayToYmd(today);
@@ -49,7 +52,7 @@ export default function WorkbookDetail({
   /** 복습 단계 이름 — 다음 간격으로 부른다 */
   const stepName = (s: number) => `${baseInterval(s, iv)}일`;
   const { pct, text: progText, pr } = bookProgress(wb, data.tasks);
-  const todayTasks = tasks.filter((t) => t.task_date === todayYmd);
+  const todayTasks = tasks.filter((t) => t.task_date === todayYmd && !t.wb_direct); // 바로 기록은 「푼 기록」에만
   const [add, setAdd] = useState<WbChoice | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -134,6 +137,14 @@ export default function WorkbookDetail({
               : "아직 푼 분량이 없어요"}
             {pr.lastNo && unitOf(wb, pr.lastNo) ? ` · 현재 단원 ${unitOf(wb, pr.lastNo)!.name}` : ""}
           </p>
+          {!wb.archived && pct < 100 && (
+            <button
+              onClick={onRecord}
+              className="mt-3 flex h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-accent text-[14px] font-bold text-bg"
+            >
+              <PenLine size={16} /> 푼 만큼 기록 · 채점
+            </button>
+          )}
           {!wb.archived && (pct >= 100 || confirmRound) && wb.round < 20 && (
             <div className="mt-3 border-t border-line pt-3">
               {confirmRound ? (
@@ -202,7 +213,7 @@ export default function WorkbookDetail({
               ))}
             </ul>
           ) : (
-            <p className="text-[12px] text-faint">오늘 플래너에 이 문제집이 없어요. 데일리 루틴에 달면 날마다 저절로 들어가요.</p>
+            <p className="text-[12px] text-faint">오늘 플래너에 이 문제집이 없어요. 플래너 없이 풀었으면 위의 「푼 만큼 기록」으로 남기면 돼요.</p>
           )}
           {!wb.archived && pct < 100 && (
             <div className="mt-3 border-t border-line pt-3">
@@ -320,6 +331,7 @@ export default function WorkbookDetail({
                     <span className="num min-w-0 flex-1 truncate">
                       {planText(planOf(wb, t, data.tasks), t.wb_mode)}
                       {wb.round > 1 && <span className="ml-1.5 text-[11px] text-faint">{t.wb_round ?? 1}회독</span>}
+                      {t.wb_direct && <span className="ml-1.5 text-[11px] text-faint">바로 기록</span>}
                     </span>
                     <Achieved wb={wb} t={t} />
                     {t.wb_graded ? (

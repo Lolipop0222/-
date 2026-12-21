@@ -93,7 +93,8 @@ function Sync() {
       let tasks: { done: number; total: number } | null = null;
       let lectures: { label: string } | null = null;
       try {
-        const t = await supabase().from("tasks").select("done").eq("task_date", today).eq("skipped", false);
+        let t: { data: unknown[] | null; error: unknown } = await supabase().from("tasks").select("done").eq("task_date", today).eq("skipped", false).eq("wb_direct", false);
+        if (t.error) t = await supabase().from("tasks").select("done").eq("task_date", today).eq("skipped", false); // wb_direct 열 전 DB
         if (!t.error && t.data) tasks = { done: t.data.filter((x) => (x as { done: boolean }).done).length, total: t.data.length };
         const l = await supabase().from("lecture_logs").select("count").eq("day", today);
         if (!l.error && l.data) {

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, BarChart3, BookOpen, ChevronDown, ChevronRight, Plus, Settings2 } from "lucide-react";
+import { ArrowLeft, BarChart3, BookOpen, ChevronDown, ChevronRight, PenLine, Plus, Settings2 } from "lucide-react";
 import { AppLoader } from "@/components/BrandLoader";
 import { Card, ErrorText, SubHeader } from "@/components/ui";
 import GradeSheet from "@/components/workbooks/GradeSheet";
@@ -11,7 +11,7 @@ import WorkbookForm from "@/components/workbooks/WorkbookForm";
 import { dayToYmd, mdOf, ymdToDay } from "@/lib/lectures";
 import { SUBJECT_COLOR } from "@/lib/subjects";
 import { useReview } from "@/lib/useReview";
-import { bookProgress, planOf, planText, type WbTask } from "@/lib/workbooks";
+import { bookProgress, planOf, planText, type WbTask, type Workbook } from "@/lib/workbooks";
 
 type View = { kind: "list" } | { kind: "book"; id: string } | { kind: "new" } | { kind: "edit"; id: string };
 
@@ -33,6 +33,8 @@ export default function WorkbooksPage() {
   const [view, setView] = useState<View>({ kind: "list" });
   const depth = useRef(0);
   const [grading, setGrading] = useState<WbTask | null>(null);
+  // 플래너 없이 푼 만큼 바로 기록 (2026-12-21)
+  const [recording, setRecording] = useState<Workbook | null>(null);
   const [showArchived, setShowArchived] = useState(false);
 
   useEffect(() => {
@@ -93,6 +95,20 @@ export default function WorkbooksPage() {
       onDone={() => setGrading(null)}
     />
   );
+  const recordSheet = recording && (
+    <GradeSheet
+      free
+      task={{ id: "", title: recording.title, done: false, workbook_id: recording.id, wb_mode: "problems", wb_amount: 1, wb_from: null, wb_to: null, wb_page_from: null, wb_page_to: null }}
+      wb={d.wbs.get(recording.id) ?? recording}
+      tasks={d.tasks}
+      items={d.items}
+      today={d.today}
+      exam={d.exam}
+      intervals={d.settings.intervals}
+      onClose={() => setRecording(null)}
+      onDone={() => setRecording(null)}
+    />
+  );
 
   if (view.kind === "new" || view.kind === "edit") {
     const wb = view.kind === "edit" ? (d.wbs.get(view.id) ?? null) : null;
@@ -120,8 +136,9 @@ export default function WorkbooksPage() {
     if (wb) {
       return (
         <>
-          <WorkbookDetail wb={wb} data={d} onBack={back} onEdit={() => go({ kind: "edit", id: wb.id })} onGrade={setGrading} />
+          <WorkbookDetail wb={wb} data={d} onBack={back} onEdit={() => go({ kind: "edit", id: wb.id })} onGrade={setGrading} onRecord={() => setRecording(wb)} />
           {sheet}
+          {recordSheet}
         </>
       );
     }
@@ -219,10 +236,10 @@ export default function WorkbooksPage() {
                   const its = d.items.filter((i) => i.workbook_id === wb.id);
                   const live = its.filter((i) => i.state === "active").length;
                   const grad = its.filter((i) => i.state === "graduated").length;
-                  const todayT = d.tasks.find((t) => t.workbook_id === wb.id && t.task_date === todayYmd);
+                  const todayT = d.tasks.find((t) => t.workbook_id === wb.id && t.task_date === todayYmd && !t.wb_direct);
                   return (
-                    <li key={wb.id}>
-                      <button onClick={() => go({ kind: "book", id: wb.id })} className="w-full rounded-2xl border border-line bg-surface px-4 py-3 text-left">
+                    <li key={wb.id} className="relative">
+                      <button onClick={() => go({ kind: "book", id: wb.id })} className="w-full rounded-2xl border border-line bg-surface px-4 pb-3 pt-3 text-left">
                         <div className="flex items-center gap-2">
                           <span className="size-2 shrink-0 rounded-full" style={{ background: SUBJECT_COLOR[wb.subject] }} />
                           <p className="min-w-0 flex-1 truncate text-[15px] font-semibold">{wb.title}</p>
@@ -242,7 +259,17 @@ export default function WorkbooksPage() {
                           )}
                           {todayT && <span className="text-accent">· 오늘 {planText(planOf(wb, todayT, d.tasks), todayT.wb_mode)}</span>}
                         </p>
+                        {pct < 100 && <span className="block h-8" aria-hidden />}
                       </button>
+                      {pct < 100 && (
+                        <button
+                          onClick={() => setRecording(wb)}
+                          aria-label={`${wb.title} 푼 만큼 기록`}
+                          className="absolute bottom-3 right-4 flex h-8 items-center gap-1 rounded-lg bg-accent-soft px-2.5 text-[12px] font-bold text-accent"
+                        >
+                          <PenLine size={13} /> 푼 만큼 기록
+                        </button>
+                      )}
                     </li>
                   );
                 })}
@@ -289,6 +316,7 @@ export default function WorkbooksPage() {
         )}
       </div>
       {sheet}
+      {recordSheet}
     </>
   );
 }

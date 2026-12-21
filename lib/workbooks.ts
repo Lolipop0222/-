@@ -57,6 +57,8 @@ export type WbTask = {
   /** 몇 회독 분량인지 (null = 1) */
   wb_round?: number | null;
   wb_graded: boolean;
+  /** 문제집 화면에서 바로 기록한 분량 — 플래너에 안 보임 (2026-12-21) */
+  wb_direct?: boolean;
 };
 
 /** 문제집·진도·복습이 바뀌면 알린다 (홈 카드·알림 예약이 다시 읽음) */
@@ -73,7 +75,9 @@ export function isWorkbooksMissing(e: unknown): boolean {
 
 const WB_COLS = "id, title, subject, detail, archived, created_at";
 const UNIT_COLS = "id, workbook_id, ord, name, problem_from, problem_to, page_from, page_to, answer_page, topic_tag";
-export const WB_TASK_COLS = "id, task_date, title, done, workbook_id, wb_mode, wb_amount, wb_from, wb_to, wb_page_from, wb_page_to, wb_round, wb_graded";
+export const WB_TASK_COLS = "id, task_date, title, done, workbook_id, wb_mode, wb_amount, wb_from, wb_to, wb_page_from, wb_page_to, wb_round, wb_graded, wb_direct";
+/** wb_direct를 더하기 전 DB */
+const WB_TASK_COLS_V2 = "id, task_date, title, done, workbook_id, wb_mode, wb_amount, wb_from, wb_to, wb_page_from, wb_page_to, wb_round, wb_graded";
 /** wb_page_from·wb_round 열을 더하기 전(13 첫 버전) DB */
 const WB_TASK_COLS_V1 = "id, task_date, title, done, workbook_id, wb_mode, wb_amount, wb_from, wb_to, wb_page_to, wb_graded";
 
@@ -99,6 +103,7 @@ export async function loadWorkbooks(): Promise<Workbook[]> {
 export async function loadWbTasks(): Promise<WbTask[]> {
   const q = (cols: string) => supabase().from("tasks").select(cols).not("workbook_id", "is", null).eq("skipped", false).order("task_date").order("created_at");
   let { data, error } = await q(WB_TASK_COLS);
+  if (error && (error.code === "42703" || error.code === "PGRST204")) ({ data, error } = await q(WB_TASK_COLS_V2));
   if (error && (error.code === "42703" || error.code === "PGRST204")) ({ data, error } = await q(WB_TASK_COLS_V1));
   if (error) throw error;
   return (data ?? []) as unknown as WbTask[];
@@ -171,6 +176,8 @@ export async function startNextRound(wb: Workbook): Promise<boolean> {
 
 /** 지우면 복습 항목·풀이 기록도 지워지고, 루틴·과제는 문제집 연결만 풀린다 */
 export async function deleteWorkbook(id: string): Promise<void> {
+  // 문제집 화면에서 바로 기록한 분량은 플래너에 안 보이니 같이 지운다 (13 전 열이 없으면 건너뜀)
+  await supabase().from("tasks").delete().eq("workbook_id", id).eq("wb_direct", true);
   const { error } = await supabase().from("workbooks").delete().eq("id", id);
   if (error) throw error;
   notifyWorkbooks();
@@ -183,6 +190,29 @@ export async function addWbTask(date: string, wb: Workbook, mode: WbMode, amount
     .insert({ task_date: date, title: wb.title.slice(0, 60), subject: wb.subject, workbook_id: wb.id, wb_mode: mode, wb_amount: amount });
   if (error) throw error;
   notifyWorkbooks();
+}
+
+/**
+ * 문제집 화면에서 바로 기록 (2026-12-21, 사용자: "굳이 task에서 추가하지 않더라도 문제집 항목에서 풀었다고 기록, 인강 +1처럼").
+ * 플래너에 안 보이는 끝낸 과제(wb_direct) 한 줄을 만들고 id를 돌려준다 — 범위·채점은 finishTask가 넣는다.
+ * wb_direct 열이 없는 DB(13을 다시 실행하기 전)면 보통 과제로 만든다(플래너에 보임) → hidden false.
+ */
+export async function addDirectRecord(date: string, wb: Workbook, mode: WbMode, amount: number): Promise<{ id: string; hidden: boolean }> {
+  const sb = supabase();
+  const row = { task_date: date, title: wb.title.slice(0, 60), subject: wb.subject, workbook_id: wb.id, wb_mode: mode, wb_amount: Math.max(1, Math.min(300, amount)) };
+  let r = await sb.from("tasks").insert({ ...row, wb_direct: true }).select("id").single();
+  let hidden = true;
+  if (r.error && (r.error.code === "42703" || r.error.code === "PGRST204")) {
+    r = await sb.from("tasks").insert(row).select("id").single();
+    hidden = false;
+  }
+  if (r.error) throw r.error;
+  return { id: (r.data as { id: string }).id, hidden };
+}
+
+/** 바로 기록을 저장하다 실패하면 만든 줄을 지운다 */
+export async function removeTask(id: string): Promise<void> {
+  await supabase().from("tasks").delete().eq("id", id);
 }
 
 // ───────────────────────── 범위 계산 ─────────────────────────

@@ -111,7 +111,7 @@ function wbOfDay(d: ReviewData, routines: WbRoutine[], day: number): { title: st
   };
   const seen = new Set<string>();
   for (const t of d.tasks) {
-    if (t.task_date !== ymd) continue;
+    if (t.task_date !== ymd || t.wb_direct) continue; // 문제집 화면에서 바로 기록한 건 할 일이 아니다
     seen.add(t.workbook_id);
     if (!t.done) add(t.workbook_id, t.wb_mode, t.wb_amount);
   }

@@ -2920,6 +2920,7 @@ alter table tasks add column if not exists wb_page_to int check (wb_page_to is n
 alter table tasks add column if not exists wb_page_from int check (wb_page_from is null or wb_page_from between 1 and 2000);
 alter table tasks add column if not exists wb_graded boolean not null default false;                              -- 문제별 채점을 했는지
 alter table tasks add column if not exists wb_round int check (wb_round is null or wb_round between 1 and 20);   -- 몇 회독 분량인지 (null = 1)
+alter table tasks add column if not exists wb_direct boolean not null default false;                              -- 문제집 화면에서 바로 기록한 분량 (플래너 TASKS에 안 보임, 2026-12-21)
 create index if not exists tasks_workbook_idx on tasks (workbook_id) where workbook_id is not null;
 create index if not exists routines_workbook_idx on routines (workbook_id) where workbook_id is not null;
 
