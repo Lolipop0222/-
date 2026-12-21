@@ -31,8 +31,14 @@ export type Task = {
   wb_graded?: boolean;
 };
 
-export type TaskExtra = { detail?: string | null; lecture?: boolean; courseId?: string | null };
-export type TaskPatch = Partial<Pick<Task, "title" | "subject" | "done" | "detail" | "lecture" | "course_id" | "wb_from" | "wb_to" | "wb_page_from" | "wb_page_to" | "wb_graded">>;
+export type TaskExtra = {
+  detail?: string | null;
+  lecture?: boolean;
+  courseId?: string | null;
+  /** 문제집 (13) — 달면 과목은 문제집 과목, 인강·커리는 꺼진다 (DB 트리거 tasks_workbook_guard도 맞춤) */
+  wb?: { workbookId: string; subject: Subject; detail?: string | null; mode: "problems" | "pages"; amount: number } | null;
+};
+export type TaskPatch = Partial<Pick<Task, "title" | "subject" | "done" | "detail" | "lecture" | "course_id" | "workbook_id" | "wb_mode" | "wb_amount" | "wb_from" | "wb_to" | "wb_page_from" | "wb_page_to" | "wb_graded">>;
 
 /** course_id = 인강 커리 (12-lectures.sql) — 달면 이 루틴이 만드는 과제에 커리가 붙는다 */
 export type Routine = {
@@ -96,6 +102,17 @@ export async function loadTasks(date: string): Promise<Task[]> {
 export async function addTask(date: string, title: string, subject: Subject | null, extra: TaskExtra = {}): Promise<Task> {
   const sb = supabase();
   const row: Record<string, unknown> = { task_date: date, title: title.trim(), subject, detail: extra.detail ?? null, lecture: !!extra.lecture && !!subject && subject !== "기타" };
+  if (extra.wb) {
+    // 문제집 분량 과제 — 13 전 DB면 오류를 그대로 (문제집이 있다는 건 13이 있다는 뜻)
+    const w = extra.wb;
+    const r = await sb
+      .from("tasks")
+      .insert({ ...row, subject: w.subject, detail: w.detail ?? null, lecture: false, workbook_id: w.workbookId, wb_mode: w.mode, wb_amount: w.amount })
+      .select(TASK_COLS_WB1)
+      .single();
+    if (r.error) throw r.error;
+    return normalizeTask(r.data as unknown as Task);
+  }
   let res = extra.courseId
     ? await sb.from("tasks").insert({ ...row, course_id: extra.courseId }).select(TASK_COLS_COURSE).single()
     : await sb.from("tasks").insert(row).select(TASK_COLS).single();
@@ -175,6 +192,10 @@ export async function listRoutines(): Promise<Routine[]> {
 
 export type RoutineWorkbook = { workbookId: string; mode: "problems" | "pages"; amount: number };
 
+/** 루틴을 바꾸면 — 복습 알림(ReviewNotifySync)이 그 요일 문제집 분량을 다시 계산 */
+export const ROUTINES_CHANGED = "dp-routines-changed";
+const routinesChanged = () => typeof window !== "undefined" && window.dispatchEvent(new Event(ROUTINES_CHANGED));
+
 export async function addRoutine(title: string, subject: Subject | null, weekdays: number[], courseId: string | null = null, wb: RoutineWorkbook | null = null): Promise<Routine> {
   const sb = supabase();
   const row = { title: title.trim(), subject, weekdays };
@@ -182,6 +203,7 @@ export async function addRoutine(title: string, subject: Subject | null, weekday
     // 문제집 루틴 — 과목은 서버(routines_workbook_guard)가 문제집 과목으로 맞춘다
     const r = await sb.from("routines").insert({ ...row, workbook_id: wb.workbookId, wb_mode: wb.mode, wb_amount: wb.amount }).select(ROUTINE_COLS_WB).single();
     if (r.error) throw r.error;
+    routinesChanged();
     return normalizeRoutine(r.data as unknown as Routine);
   }
   let res = courseId
@@ -189,6 +211,7 @@ export async function addRoutine(title: string, subject: Subject | null, weekday
     : await sb.from("routines").insert(row).select(ROUTINE_COLS).single();
   if (courseId && isMissingColumn(res.error)) res = await sb.from("routines").insert(row).select(ROUTINE_COLS).single();
   if (res.error) throw res.error;
+  routinesChanged();
   return normalizeRoutine(res.data as unknown as Routine);
 }
 
@@ -196,11 +219,13 @@ export async function addRoutine(title: string, subject: Subject | null, weekday
 export async function updateRoutine(id: string, patch: Partial<Omit<Routine, "id">>): Promise<void> {
   const { error } = await supabase().from("routines").update(patch).eq("id", id);
   if (error) throw error;
+  routinesChanged();
 }
 
 export async function deleteRoutine(id: string): Promise<void> {
   const { error } = await supabase().from("routines").delete().eq("id", id);
   if (error) throw error;
+  routinesChanged();
 }
 
 // ── 시간 계산 ──

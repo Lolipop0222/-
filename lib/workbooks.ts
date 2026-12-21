@@ -97,7 +97,7 @@ export async function loadWorkbooks(): Promise<Workbook[]> {
 
 /** 문제집이 달린 모든 과제 (진도·채점할 분량) */
 export async function loadWbTasks(): Promise<WbTask[]> {
-  const q = (cols: string) => supabase().from("tasks").select(cols).not("workbook_id", "is", null).eq("skipped", false).order("task_date");
+  const q = (cols: string) => supabase().from("tasks").select(cols).not("workbook_id", "is", null).eq("skipped", false).order("task_date").order("created_at");
   let { data, error } = await q(WB_TASK_COLS);
   if (error && (error.code === "42703" || error.code === "PGRST204")) ({ data, error } = await q(WB_TASK_COLS_V1));
   if (error) throw error;
@@ -257,10 +257,16 @@ const EMPTY: Plan = { from: 0, to: 0, numbers: [], pageFrom: null, pageTo: null,
 /** 이 과제가 풀 범위. 끝낸 과제는 남겨 둔 범위, 아니면 지금 진도 다음부터 분량만큼 (이어서 풀기) */
 export function planOf(
   wb: Workbook,
-  task: Pick<WbTask, "id" | "done" | "wb_mode" | "wb_amount" | "wb_from" | "wb_to" | "wb_page_to"> & { wb_page_from?: number | null },
+  task: Pick<WbTask, "id" | "done" | "wb_mode" | "wb_amount" | "wb_from" | "wb_to" | "wb_page_to"> & { wb_page_from?: number | null; task_date?: string },
   tasks: WbTask[],
 ): Plan {
   const nums = problemNumbers(wb.units);
+  // 같은 날 같은 문제집 과제가 여럿이면(루틴 분량 + 플래너에서 더 넣은 분량) 앞 과제 범위 다음부터 (2026-12-21)
+  const idx = tasks.findIndex((t) => t.id === task.id);
+  const before = task.done || !task.task_date
+    ? []
+    : tasks.filter((t, i) => t.id !== task.id && t.workbook_id === wb.id && !t.done && t.task_date === task.task_date && t.wb_mode === task.wb_mode && (idx < 0 || i < idx));
+  const skip = before.reduce((n, t) => n + Math.max(1, t.wb_amount || 10), 0);
   if (task.done && (task.wb_to || task.wb_page_to)) {
     const numbers = task.wb_from && task.wb_to ? nums.filter((n) => n >= task.wb_from! && n <= task.wb_to!) : [];
     return { from: task.wb_from ?? 0, to: task.wb_to ?? 0, numbers, pageFrom: task.wb_page_from ?? null, pageTo: task.wb_page_to ?? null, finished: false };
@@ -268,13 +274,13 @@ export function planOf(
   const pr = progressOf(wb, tasks, task.id);
   const amount = Math.max(1, task.wb_amount || 10);
   if (task.wb_mode === "pages") {
-    const start = pr.lastPage !== null ? pr.lastPage + 1 : Number.isFinite(firstPage(wb)) ? firstPage(wb) : 1;
+    const start = (pr.lastPage !== null ? pr.lastPage + 1 : Number.isFinite(firstPage(wb)) ? firstPage(wb) : 1) + skip;
     const last = lastPageOf(wb);
     if (last && start > last) return { ...EMPTY, finished: true };
     const end = last ? Math.min(last, start + amount - 1) : start + amount - 1;
     return { ...EMPTY, pageFrom: start, pageTo: end };
   }
-  const rest = nums.filter((n) => n > pr.lastNo);
+  const rest = nums.filter((n) => n > pr.lastNo).slice(skip);
   if (rest.length === 0) return { ...EMPTY, finished: true };
   const list = rest.slice(0, amount);
   return { ...EMPTY, from: list[0], to: list[list.length - 1], numbers: list };

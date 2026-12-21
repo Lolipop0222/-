@@ -12,6 +12,10 @@
     <!-- 문제집 복습 알림 (2026-12-10, ReviewNotify.java) — Android 13+는 처음에 허용을 묻는다, 기기를 다시 켜면 알람을 다시 건다 -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- 복습 알림을 정한 시각에 (2026-12-21 — 정확하지 않은 알람은 갤럭시 절전에서 몇 시간 늦거나 빠졌다).
+         Play 스토어가 아니라 직접 나눠 주는 APK라 USE_EXACT_ALARM(Android 13+ 자동 허용)을 쓴다 -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
 
     <application
         android:allowBackup="true"

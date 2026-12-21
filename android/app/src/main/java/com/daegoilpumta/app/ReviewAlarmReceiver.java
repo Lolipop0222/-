@@ -9,7 +9,8 @@ public class ReviewAlarmReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context ctx, Intent intent) {
         String a = intent != null ? intent.getAction() : null;
-        if (ReviewNotify.ACTION.equals(a)) ReviewNotify.fire(ctx);
-        else ReviewNotify.schedule(ctx); // BOOT_COMPLETED · MY_PACKAGE_REPLACED · 시간대 바뀜
+        // 알람 · 기기를 다시 켬(꺼져 있던 동안 지나간 알림도 3시간 안이면 띄움) · 앱 업데이트 · 시간대 바뀜
+        if (ReviewNotify.ACTION.equals(a) || Intent.ACTION_BOOT_COMPLETED.equals(a)) ReviewNotify.fire(ctx);
+        else ReviewNotify.schedule(ctx);
     }
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { Minus, Plus } from "lucide-react";
+import { BookOpen, Minus, Plus } from "lucide-react";
 import { SUBJECT_COLOR } from "@/lib/subjects";
 import { type WbMode, type Workbook } from "@/lib/workbooks";
 
@@ -9,12 +9,28 @@ export type WbChoice = { workbookId: string; mode: WbMode; amount: number };
 const LIMIT: Record<WbMode, number> = { problems: 300, pages: 50 };
 
 /** 루틴·과제에 문제집 달기 — 문제집 칩 → 하루 문제 수 / 쪽 수 (쪽은 쪽만 — 쪽 안 문제 번호는 짐작하지 않고 채점할 때 적는다) */
-export default function WbPicker({ workbooks, value, onChange }: { workbooks: Workbook[]; value: WbChoice | null; onChange: (v: WbChoice | null) => void }) {
+export default function WbPicker({
+  workbooks,
+  value,
+  onChange,
+  compact,
+}: {
+  workbooks: Workbook[];
+  value: WbChoice | null;
+  onChange: (v: WbChoice | null) => void;
+  /** 플래너 과제 적기 — 「인강 커리」 칩처럼 작게, 앞에 「문제집」 이름표 */
+  compact?: boolean;
+}) {
   const wb = value ? workbooks.find((w) => w.id === value.workbookId) : null;
   const setAmount = (n: number) => value && onChange({ ...value, amount: Math.max(1, Math.min(LIMIT[value.mode], n || 1)) });
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap gap-1.5">
+      <div className={`flex flex-wrap gap-1.5 ${compact ? "items-center" : ""}`}>
+        {compact && (
+          <span className="flex items-center gap-1 text-[11px] font-semibold text-muted">
+            <BookOpen size={12} /> 문제집
+          </span>
+        )}
         {workbooks.map((w) => {
           const on = value?.workbookId === w.id;
           return (
@@ -23,7 +39,7 @@ export default function WbPicker({ workbooks, value, onChange }: { workbooks: Wo
               key={w.id}
               aria-pressed={on}
               onClick={() => onChange(on ? null : { workbookId: w.id, mode: value?.mode ?? "problems", amount: value?.amount ?? 10 })}
-              className={`flex max-w-[14rem] items-center gap-1 rounded-lg border px-2 py-1 text-[12px] font-semibold ${on ? "border-text bg-surface-2 text-text" : "border-line text-muted"}`}
+              className={`flex items-center gap-1 rounded-lg border font-semibold ${compact ? "max-w-[12rem] px-2 py-0.5 text-[11px]" : "max-w-[14rem] px-2 py-1 text-[12px]"} ${on ? "border-text bg-surface-2 text-text" : "border-line text-muted"}`}
             >
               <span className="size-1.5 shrink-0 rounded-full" style={{ background: SUBJECT_COLOR[w.subject] }} />
               <span className="truncate">{w.title}</span>

@@ -210,7 +210,7 @@ function Form({ initial, data, missing }: { initial: ReviewSettings; data: NonNu
       <Card>
         <p className="text-[14px] font-bold">복습 알림</p>
         <p className="mt-0.5 text-[12px] leading-relaxed text-muted">
-          안드로이드 앱(APK)에서 정한 시각에 「오늘 복습 N문제 · 약 M분」을 알려 줘요. 아이폰·웹은 홈 화면 카드로만 보여요.
+          안드로이드 앱(APK)에서 정한 시각에 그날 복습할 문제와 풀 문제집 분량(루틴·플래너)을 알려 줘요. 아이폰·웹은 홈 화면 카드로만 보여요.
         </p>
         <div className="mt-3 space-y-2">
           <Toggle label="알림 받기" on={s.notify} onChange={(v) => set({ notify: v })} />
@@ -225,7 +225,7 @@ function Form({ initial, data, missing }: { initial: ReviewSettings; data: NonNu
             />
           </label>
         </div>
-        <ReviewNotifyStatus />
+        <ReviewNotifyStatus data={data} settings={s} />
       </Card>
 
       {error && <ErrorText>{error}</ErrorText>}

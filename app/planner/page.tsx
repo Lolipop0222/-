@@ -5,7 +5,8 @@ import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { BookOpen, Check, ChevronLeft, ChevronRight, MonitorPlay, PenLine, Play, Square, X } from "lucide-react";
 import GradeSheet from "@/components/workbooks/GradeSheet";
 import { useReview } from "@/lib/useReview";
-import { achieved, achievedText, notifyWorkbooks, planOf, planText, type WbTask } from "@/lib/workbooks";
+import { achieved, achievedText, amountText, notifyWorkbooks, planOf, planText, useActiveWorkbooks, type WbTask, type Workbook } from "@/lib/workbooks";
+import WbPicker, { type WbChoice } from "@/components/workbooks/WbPicker";
 import { ThemeIcon } from "@/lib/themeIcons";
 import { useAuth } from "@/components/AuthProvider";
 import SubjectPicker, { type SubjectChoice } from "@/components/SubjectPicker";
@@ -13,7 +14,7 @@ import { useStudy } from "@/components/StudyProvider";
 import { SubHeader } from "@/components/ui";
 import { daysUntil, ddayLabel, kstToday } from "@/lib/dday";
 import { WEEKDAYS, fromYmd, hm } from "@/lib/format";
-import { TIMETABLE_HOURS, addDays, secondsByTask, timetableFills, totalSeconds, type CellFill, type Task } from "@/lib/planner";
+import { TIMETABLE_HOURS, addDays, secondsByTask, timetableFills, totalSeconds, type CellFill, type Task, type TaskPatch } from "@/lib/planner";
 import { SUBJECTS, SUBJECT_COLOR, subjectLabel, type Track } from "@/lib/subjects";
 import { useDdays } from "@/lib/useDdays";
 import { usePlanner, type PlannerState } from "@/lib/usePlanner";
@@ -206,6 +207,11 @@ function TaskList({ p, byTask, isToday }: { p: PlannerState; byTask: Map<string,
   const [needSubject, setNeedSubject] = useState(false);
   const courses = useActiveCourses(); // 인강 커리 (인강 탭) — 과제에 달면 그 시간이 커리 인강 시간이 된다
   const courseTitle = (id: string | null | undefined) => courses.find((c) => c.id === id)?.title ?? null;
+  // 문제집 (2026-12-21, 사용자: "과제 적기에서 문제집이 없어, 인강은 있는데") — 고르면 하루 분량(문제·쪽)과 과목이 문제집 것으로
+  const workbooks = useActiveWorkbooks();
+  const [wbChoice, setWbChoice] = useState<WbChoice | null>(null);
+  const [open, setOpen] = useState(false);
+  const chosenWb = wbChoice ? workbooks.find((w) => w.id === wbChoice.workbookId) ?? null : null;
   // 문제집 과제 (13-workbooks.sql) — 오늘 분량 범위를 보여 주고, 끝내면 채점 화면
   const hasWb = p.tasks.some((t) => t.workbook_id);
   const rv = useReview();
@@ -243,10 +249,17 @@ function TaskList({ p, byTask, isToday }: { p: PlannerState; byTask: Map<string,
   }
 
   async function submit() {
-    if (!draft.trim()) return;
-    if (await p.add(draft, choice.subject, { detail: choice.detail, lecture: choice.lecture, courseId: choice.courseId ?? null })) {
+    const title = draft.trim() || chosenWb?.title.slice(0, 60) || "";
+    if (!title) return;
+    const extra = chosenWb && wbChoice
+      ? { wb: { workbookId: chosenWb.id, subject: chosenWb.subject, detail: chosenWb.detail, mode: wbChoice.mode, amount: wbChoice.amount } }
+      : { detail: choice.detail, lecture: choice.lecture, courseId: choice.courseId ?? null };
+    if (await p.add(title, chosenWb ? chosenWb.subject : choice.subject, extra)) {
       setDraft("");
       setChoice({ subject: null, detail: null, lecture: false, courseId: null });
+      setWbChoice(null);
+      setOpen(false);
+      if (chosenWb) notifyWorkbooks(); // 오늘 범위 계산(useReview)이 새 과제를 보게
     }
   }
 
@@ -331,14 +344,34 @@ function TaskList({ p, byTask, isToday }: { p: PlannerState; byTask: Map<string,
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             maxLength={60}
-            placeholder="+ 과제 적기 (예: 미적분 문제집 2장)"
+            placeholder={chosenWb ? `이름 — 비워 두면 「${chosenWb.title}」` : "+ 과제 적기 (예: 미적분 문제집 2장)"}
             className="w-full bg-transparent text-[14px] outline-none placeholder:text-faint"
           />
-          {draft.trim() && (
+          {!draft.trim() && !open && workbooks.length > 0 && (
+            <button type="button" onClick={() => setOpen(true)} className="mt-1.5 flex items-center gap-1 rounded-lg bg-surface-2 px-2 py-1 text-[11px] font-semibold text-muted">
+              <BookOpen size={12} /> 문제집 분량 추가
+            </button>
+          )}
+          {(draft.trim() || open) && (
             <div className="mt-2 space-y-2">
-              <SubjectPicker value={choice} onChange={setChoice} track={track} grade={grade} courses={courses} />
-              <div className="flex justify-end">
-                <button className="rounded-lg bg-accent px-3 py-1 text-[12px] font-bold text-bg">추가</button>
+              {workbooks.length > 0 && <WbPicker compact workbooks={workbooks} value={wbChoice} onChange={setWbChoice} />}
+              {chosenWb ? (
+                <p className="flex items-center gap-1 text-[11px] text-muted">
+                  <span className="size-1.5 shrink-0 rounded-full" style={{ background: SUBJECT_COLOR[chosenWb.subject] }} />
+                  과목은 문제집 과목({subjectLabel(chosenWb.subject, chosenWb.detail)})으로 정해져요. 풀 범위는 지난번 푼 곳 다음부터 이어져요.
+                </p>
+              ) : (
+                <SubjectPicker value={choice} onChange={setChoice} track={track} grade={grade} courses={courses} />
+              )}
+              <div className="flex justify-end gap-2">
+                {open && !draft.trim() && (
+                  <button type="button" onClick={() => (setOpen(false), setWbChoice(null))} className="rounded-lg px-3 py-1 text-[12px] font-semibold text-muted">
+                    닫기
+                  </button>
+                )}
+                <button disabled={!draft.trim() && !chosenWb} className="rounded-lg bg-accent px-3 py-1 text-[12px] font-bold text-bg disabled:opacity-40">
+                  추가
+                </button>
               </div>
             </div>
           )}
@@ -374,8 +407,9 @@ function TaskList({ p, byTask, isToday }: { p: PlannerState; byTask: Map<string,
           track={track}
           grade={grade}
           courses={courses}
+          workbooks={workbooks}
           onClose={() => setEditing(null)}
-          onSave={(patch) => p.update(editing.id, patch)}
+          onSave={(patch) => p.update(editing.id, patch).then(() => "workbook_id" in patch && notifyWorkbooks())}
           onDelete={() => (p.remove(editing), setEditing(null))}
           onStart={(t) => (t.subject && study.start(t.subject, { taskId: t.id, detail: t.detail, lecture: t.lecture }), setEditing(null))}
         />
@@ -391,6 +425,7 @@ function TaskSheet({
   track,
   grade,
   courses,
+  workbooks,
   onClose,
   onSave,
   onDelete,
@@ -402,22 +437,45 @@ function TaskSheet({
   track: Track | null;
   grade: number | null;
   courses: Course[];
+  workbooks: Workbook[];
   onClose: () => void;
-  onSave: (patch: Partial<Pick<Task, "title" | "subject" | "detail" | "lecture" | "course_id">>) => void;
+  onSave: (patch: TaskPatch) => void;
   onDelete: () => void;
   onStart: (t: Task) => void;
 }) {
   const [title, setTitle] = useState(task.title);
   const [choice, setChoice] = useState<SubjectChoice>({ subject: task.subject, detail: task.detail, lecture: task.lecture, courseId: task.course_id ?? null });
-  const subject = choice.subject;
+  const [wbChoice, setWbChoice] = useState<WbChoice | null>(
+    task.workbook_id ? { workbookId: task.workbook_id, mode: task.wb_mode ?? "problems", amount: task.wb_amount ?? 10 } : null,
+  );
+  const wbList = workbooks; // 보관한 문제집은 목록에 없다 — 그런 과제는 다른 문제집을 고르기 전까지 그대로
+  const chosenWb = wbChoice ? wbList.find((w) => w.id === wbChoice.workbookId) ?? null : null;
+  // 끝낸 문제집 과제는 범위가 박혀 있어 문제집을 바꾸지 않는다 (체크를 풀면 바꿀 수 있음)
+  const wbLocked = !!task.workbook_id && task.done;
+  const subject = chosenWb ? chosenWb.subject : wbChoice ? task.subject : choice.subject;
 
   function close() {
-    const patch: Partial<Pick<Task, "title" | "subject" | "detail" | "lecture" | "course_id">> = {};
-    if ((choice.courseId ?? null) !== (task.course_id ?? null)) patch.course_id = choice.courseId ?? null;
+    const patch: TaskPatch = {};
     if (title.trim() && title.trim() !== task.title) patch.title = title.trim();
-    if (choice.subject !== task.subject) patch.subject = choice.subject;
-    if (choice.detail !== task.detail) patch.detail = choice.detail;
-    if (choice.lecture !== task.lecture) patch.lecture = choice.lecture;
+    const wbId = wbChoice?.workbookId ?? null;
+    if (!wbLocked && (wbId !== (task.workbook_id ?? null) || (wbChoice && (wbChoice.mode !== task.wb_mode || wbChoice.amount !== task.wb_amount)))) {
+      patch.workbook_id = wbId;
+      patch.wb_mode = wbChoice?.mode ?? null;
+      patch.wb_amount = wbChoice?.amount ?? null;
+      if (chosenWb) {
+        // 화면에 먼저 — DB 트리거도 같은 값으로 맞춘다
+        patch.subject = chosenWb.subject;
+        patch.detail = chosenWb.detail;
+        patch.lecture = false;
+        patch.course_id = null;
+      }
+    }
+    if (!wbChoice) {
+      if ((choice.courseId ?? null) !== (task.course_id ?? null)) patch.course_id = choice.courseId ?? null;
+      if (choice.subject !== task.subject) patch.subject = choice.subject;
+      if (choice.detail !== task.detail) patch.detail = choice.detail;
+      if (choice.lecture !== task.lecture) patch.lecture = choice.lecture;
+    }
     if (Object.keys(patch).length) onSave(patch);
     onClose();
   }
@@ -447,7 +505,26 @@ function TaskSheet({
             ? "타이머를 켜려면 과목을 먼저 골라 주세요"
             : "과목 — 이 과제로 잰 시간이 이 과목 공부 시간이 돼요. 인강 커리를 고르면 그 커리 인강 시간으로 쌓여요 (인강은 순공 합계 제외)"}
         </p>
-        <SubjectPicker value={choice} onChange={setChoice} track={track} grade={grade} courses={courses} />
+        {workbooks.length > 0 && !wbLocked && (
+          <div className="mb-2">
+            <WbPicker compact workbooks={wbList} value={wbChoice} onChange={setWbChoice} />
+          </div>
+        )}
+        {wbLocked && chosenWb && wbChoice && (
+          <p className="mb-2 flex items-center gap-1 text-[12px] text-muted">
+            <BookOpen size={12} className="shrink-0" /> 「{chosenWb.title}」 {amountText(wbChoice.mode, wbChoice.amount)} — 끝낸 분량이라 문제집은 바꿀 수 없어요
+          </p>
+        )}
+        {wbChoice ? (
+          !wbLocked && chosenWb && (
+            <p className="flex items-center gap-1 text-[12px] text-muted">
+              <span className="size-1.5 shrink-0 rounded-full" style={{ background: SUBJECT_COLOR[chosenWb.subject] }} />
+              과목은 문제집 과목({subjectLabel(chosenWb.subject, chosenWb.detail)})으로 정해져요
+            </p>
+          )
+        ) : (
+          <SubjectPicker value={choice} onChange={setChoice} track={track} grade={grade} courses={courses} />
+        )}
         <div className="mt-6 grid grid-cols-2 gap-2.5">
           <button onClick={onDelete} className="h-12 rounded-xl border border-line text-[14px] font-semibold text-danger">
             {task.routine_id ? "오늘만 지우기" : "지우기"}
@@ -457,7 +534,13 @@ function TaskSheet({
               disabled={!subject}
               onClick={() => {
                 close();
-                onStart({ ...task, subject: choice.subject, detail: choice.detail, lecture: choice.lecture, course_id: choice.courseId ?? null });
+                onStart(
+                  chosenWb
+                    ? { ...task, subject: chosenWb.subject, detail: chosenWb.detail, lecture: false, course_id: null }
+                    : wbChoice
+                      ? task
+                      : { ...task, subject: choice.subject, detail: choice.detail, lecture: choice.lecture, course_id: choice.courseId ?? null },
+                );
               }}
               className="flex h-12 items-center justify-center gap-1.5 rounded-xl bg-accent text-[14px] font-bold text-bg disabled:opacity-40"
             >
