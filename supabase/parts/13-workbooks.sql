@@ -129,6 +129,8 @@ alter table review_items drop constraint if exists review_items_number_check;
 alter table review_items add constraint review_items_number_check check (number between 1 and 300999);
 alter table review_attempts drop constraint if exists review_attempts_number_check;
 alter table review_attempts add constraint review_attempts_number_check check (number between 1 and 300999);
+-- 오답 정리 (2026-12-23): 첫 풀이에서 틀린 문제를 고쳤다고 표시한 때. 복습 일정과는 따로
+alter table review_attempts add column if not exists fixed_at timestamptz;
 
 create table if not exists review_settings (
   user_id       uuid primary key default auth.uid() references profiles (id) on delete cascade,
@@ -218,6 +220,13 @@ create trigger review_items_guard before insert or update on review_items for ea
 create or replace function review_attempts_guard() returns trigger
 language plpgsql set search_path = public as $$
 begin
+  if tg_op = 'UPDATE' then
+    -- 고칠 수 있는 건 오답 정리(fixed_at)·원인뿐 (item_id는 복습 항목을 지울 때 FK가 비운다). 날짜·결과는 그대로
+    new.user_id := old.user_id; new.workbook_id := old.workbook_id; new.number := old.number;
+    new.kind := old.kind; new.result := old.result; new.day := old.day; new.at := old.at;
+    new.step := old.step; new.duration_sec := old.duration_sec;
+    return new;
+  end if;
   new.day := (now() at time zone 'Asia/Seoul')::date;
   new.at := now();
   if not exists (select 1 from workbooks where id = new.workbook_id and user_id = new.user_id) then

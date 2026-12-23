@@ -103,7 +103,7 @@ export default function WbPicker({
             </>
           ) : (
             <p className="w-full text-[11px] leading-relaxed text-faint">
-              그날 이 문제집에서 다시 풀 날이 된 틀린 문제(△·×)를 풀어요. 체크하면 복습 화면으로 가고, 다 풀면 저절로 완료돼요.
+              체크하면 이 문제집에서 틀린 문제(△·×)가 푼 날(1일차, 2일차…)별로 나와요. 고친 문제를 눌러 표시하고, 복습할 날이 된 문제는 카드로 다시 풀어요.
             </p>
           )}
         </div>

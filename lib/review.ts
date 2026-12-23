@@ -484,3 +484,70 @@ export async function setItemCause(id: string, cause: Cause | null): Promise<voi
   const { error } = await supabase().from("review_items").update({ cause }).eq("id", id);
   if (error) throw error;
 }
+
+// ───────────────────────── 오답 정리 (2026-12-23) ─────────────────────────
+// 사용자: "오답을 눌렀을 때 몇일차에 푼 문제들을 쭉 나열하고 오답한 문제를 클릭해서 고쳤다고 표시"
+// 첫 풀이 기록(review_attempts kind='first')을 푼 날짜별로 묶고, 틀린(△·×) 기록마다 fixed_at을 단다.
+// 고친 표시는 복습 일정(review_items)과 따로 — 고쳐도 정해진 날에 다시 나온다.
+
+export type FirstAttempt = { id: number; number: number; result: Result; cause: Cause | null; day: string; fixed_at: string | null };
+export type WrongDay = {
+  day: string;
+  /** 그 회독 안에서 몇 번째로 푼 날 */
+  nth: number;
+  round: number;
+  from: number;
+  to: number;
+  solved: number;
+  wrong: FirstAttempt[];
+};
+
+/** 한 문제집의 첫 풀이 기록 전부. fixed_at 열이 없는 예전 DB면 fixedReady = false */
+export async function loadFirstAttempts(wbId: string): Promise<{ list: FirstAttempt[]; fixedReady: boolean }> {
+  const sb = supabase();
+  const out: FirstAttempt[] = [];
+  let fixedReady = true;
+  for (let from = 0; from < 20000; from += 1000) {
+    const q = (cols: string) => sb.from("review_attempts").select(cols).eq("workbook_id", wbId).eq("kind", "first").order("id").range(from, from + 999);
+    let { data, error } = await q("id, number, result, cause, day, fixed_at");
+    if (error && error.code === "42703") {
+      fixedReady = false;
+      ({ data, error } = await q("id, number, result, cause, day"));
+    }
+    if (error) throw error;
+    const rows = (data ?? []) as unknown as FirstAttempt[];
+    out.push(...rows.map((r) => ({ ...r, fixed_at: r.fixed_at ?? null })));
+    if (rows.length < 1000) break;
+  }
+  return { list: out, fixedReady };
+}
+
+/** 푼 날짜별로 묶기 (최근 날이 먼저). 회독 = 같은 문제의 몇 번째 첫 풀이 */
+export function wrongDays(list: FirstAttempt[]): WrongDay[] {
+  const seen = new Map<number, number>();
+  const byDay = new Map<string, { round: number; all: FirstAttempt[] }>();
+  for (const a of list) {
+    const round = (seen.get(a.number) ?? 0) + 1;
+    seen.set(a.number, round);
+    const g = byDay.get(a.day) ?? { round: 0, all: [] };
+    g.round = Math.max(g.round, round);
+    g.all.push(a);
+    byDay.set(a.day, g);
+  }
+  const days = [...byDay.entries()].sort((x, y) => (x[0] < y[0] ? -1 : 1));
+  const nthInRound = new Map<number, number>();
+  const out: WrongDay[] = days.map(([day, g]) => {
+    const nth = (nthInRound.get(g.round) ?? 0) + 1;
+    nthInRound.set(g.round, nth);
+    const nums = g.all.map((a) => a.number);
+    const wrong = g.all.filter((a) => a.result !== "o").sort((a, b) => a.number - b.number);
+    return { day, nth, round: g.round, from: Math.min(...nums), to: Math.max(...nums), solved: new Set(nums).size, wrong };
+  });
+  return out.reverse();
+}
+
+export async function setFixed(ids: number[], fixed: boolean): Promise<void> {
+  if (!ids.length) return;
+  const { error } = await supabase().from("review_attempts").update({ fixed_at: fixed ? new Date().toISOString() : null }).in("id", ids);
+  if (error) throw error;
+}

@@ -4,9 +4,9 @@ import Link from "next/link";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { BookOpen, Check, ChevronLeft, ChevronRight, MonitorPlay, PenLine, Play, Square, X } from "lucide-react";
 import GradeSheet from "@/components/workbooks/GradeSheet";
+import WrongSheet from "@/components/workbooks/WrongSheet";
 import { useReview } from "@/lib/useReview";
 import { achieved, achievedText, amountText, dueItemsOf, notifyWorkbooks, planOf, planText, useActiveWorkbooks, type WbTask, type Workbook } from "@/lib/workbooks";
-import { useRouter } from "next/navigation";
 import WbPicker, { type WbChoice } from "@/components/workbooks/WbPicker";
 import { ThemeIcon } from "@/lib/themeIcons";
 import { useAuth } from "@/components/AuthProvider";
@@ -216,8 +216,8 @@ function TaskList({ p, byTask, isToday }: { p: PlannerState; byTask: Map<string,
   // 문제집 과제 (13-workbooks.sql) — 오늘 분량 범위를 보여 주고, 끝내면 채점 화면
   const hasWb = p.tasks.some((t) => t.workbook_id);
   const rv = useReview();
-  const router = useRouter();
   const [grading, setGrading] = useState<Task | null>(null);
+  const [fixing, setFixing] = useState<Task | null>(null);
   const asWb = (t: Task): WbTask => ({
     id: t.id,
     task_date: t.task_date,
@@ -237,9 +237,9 @@ function TaskList({ p, byTask, isToday }: { p: PlannerState; byTask: Map<string,
     if (!wb || !rv.data) return null;
     if (t.wb_mode === "review") {
       // 오답 복습 과제 (2026-12-23) — 오늘 다시 풀 날이 된 그 문제집 문제 수
-      if (t.done) return "오답 복습 끝";
+      if (t.done) return "오답 정리 끝";
       const n = dueItemsOf(wb.id, rv.data.items, dayToYmd(rv.data.today)).length;
-      return n ? `오답 복습 · ${n}문제` : "오답 복습 · 오늘 풀 문제 없음";
+      return n ? `오답 정리 · 복습할 날 ${n}문제` : "오답 정리 · 눌러서 틀린 문제 보기";
     }
     const text = planText(planOf(wb, asWb(t), rv.data.tasks), t.wb_mode ?? "problems", wb);
     const a = achievedText(achieved(wb, asWb(t)));
@@ -248,8 +248,8 @@ function TaskList({ p, byTask, isToday }: { p: PlannerState; byTask: Map<string,
   function check(t: Task) {
     const wb = t.workbook_id ? rv.data?.wbs.get(t.workbook_id) : null;
     if (t.wb_mode === "review") {
-      // 풀 문제가 있으면 그 문제집 복습으로 (다 풀면 복습 화면이 완료로 표시), 없으면 그냥 체크
-      if (!t.done && wb && rv.data && dueItemsOf(wb.id, rv.data.items, dayToYmd(rv.data.today)).length > 0) return router.push(`/review?b=${wb.id}`);
+      // 오답 정리 시트 (2026-12-23): 푼 날별 틀린 문제 → 고친 것 표시, 복습할 날이 된 문제는 카드로. 끝낸 과제는 체크만 풀기
+      if (!t.done && wb) return setFixing(t);
       p.update(t.id, { done: !t.done });
       return;
     }
@@ -373,7 +373,7 @@ function TaskList({ p, byTask, isToday }: { p: PlannerState; byTask: Map<string,
                 <p className="flex items-center gap-1 text-[11px] text-muted">
                   <span className="size-1.5 shrink-0 rounded-full" style={{ background: SUBJECT_COLOR[chosenWb.subject] }} />
                   과목은 문제집 과목({subjectLabel(chosenWb.subject, chosenWb.detail)})으로 정해져요.{" "}
-                  {wbChoice?.mode === "review" ? "체크하면 그 문제집 복습으로 가요." : "풀 범위는 지난번 푼 곳 다음부터 이어져요."}
+                  {wbChoice?.mode === "review" ? "체크하면 푼 날별로 틀린 문제가 나와요. 고친 문제를 눌러 표시해요." : "풀 범위는 지난번 푼 곳 다음부터 이어져요."}
                 </p>
               ) : (
                 <SubjectPicker value={choice} onChange={setChoice} track={track} grade={grade} courses={courses} />
@@ -409,6 +409,18 @@ function TaskList({ p, byTask, isToday }: { p: PlannerState; byTask: Map<string,
           onDone={(r) => {
             p.update(grading.id, { done: true, ...r });
             setGrading(null);
+          }}
+        />
+      )}
+      {fixing && rv.data && fixing.workbook_id && rv.data.wbs.get(fixing.workbook_id) && (
+        <WrongSheet
+          wb={rv.data.wbs.get(fixing.workbook_id)!}
+          due={dueItemsOf(fixing.workbook_id, rv.data.items, dayToYmd(rv.data.today)).length}
+          taskDone={fixing.done}
+          onClose={() => setFixing(null)}
+          onComplete={() => {
+            p.update(fixing.id, { done: true });
+            setFixing(null);
           }}
         />
       )}

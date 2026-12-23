@@ -2,9 +2,11 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { Archive, ArchiveRestore, ArrowLeft, BarChart3, BookOpen, Pause, PenLine, Pencil, Play, RotateCcw, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, ArrowLeft, BarChart3, BookOpen, ListChecks, Pause, PenLine, Pencil, Play, RotateCcw, Trash2 } from "lucide-react";
 import { Badge, Card, ErrorText } from "@/components/ui";
 import WbPicker, { type WbChoice } from "@/components/workbooks/WbPicker";
+import WrongSheet from "@/components/workbooks/WrongSheet";
+import { updateTask } from "@/lib/planner";
 import { dayToYmd, mdOf, ymdToDay } from "@/lib/lectures";
 import { CAUSES, RESULT_MARK, baseInterval, intervalsText, setItemState, type ReviewItem } from "@/lib/review";
 import { SUBJECT_COLOR } from "@/lib/subjects";
@@ -16,6 +18,8 @@ import {
   addWbTask,
   bookProgress,
   deleteWorkbook,
+  dueItemsOf,
+  notifyWorkbooks,
   numLabel,
   planOf,
   planText,
@@ -62,6 +66,7 @@ export default function WorkbookDetail({
   const [confirmDel, setConfirmDel] = useState(false);
   const [confirmRound, setConfirmRound] = useState(false);
   const [roundNote, setRoundNote] = useState<string | null>(null);
+  const [fixing, setFixing] = useState<WbTask | "open" | null>(null);
 
   const active = items.filter((i) => i.state === "active");
   const graduated = items.filter((i) => i.state === "graduated").length;
@@ -204,9 +209,9 @@ export default function WorkbookDetail({
                     t.done ? (
                       <span className="shrink-0 text-[12px] text-faint">끝냄</span>
                     ) : (
-                      <Link href={`/review?b=${wb.id}`} className="shrink-0 rounded-lg bg-accent px-2.5 py-1 text-[12px] font-bold text-bg">
-                        복습하기
-                      </Link>
+                      <button onClick={() => setFixing(t)} className="shrink-0 rounded-lg bg-accent px-2.5 py-1 text-[12px] font-bold text-bg">
+                        오답 정리
+                      </button>
                     )
                   ) : !t.done ? (
                     <button onClick={() => onGrade(t)} className="shrink-0 rounded-lg bg-accent px-2.5 py-1 text-[12px] font-bold text-bg">
@@ -268,9 +273,14 @@ export default function WorkbookDetail({
           <div className="mb-3 flex flex-wrap items-baseline gap-x-2 gap-y-1">
             <p className="text-[14px] font-bold">복습 단계</p>
             {items.length > 0 && (
-              <Link href={`/workbooks/analysis?b=${wb.id}`} className="ml-auto flex items-center gap-1 text-[12px] font-semibold text-accent">
-                <BarChart3 size={14} /> 오답 분석
-              </Link>
+              <span className="ml-auto flex items-center gap-3">
+                <button onClick={() => setFixing("open")} className="flex items-center gap-1 text-[12px] font-semibold text-accent">
+                  <ListChecks size={14} /> 오답 정리
+                </button>
+                <Link href={`/workbooks/analysis?b=${wb.id}`} className="flex items-center gap-1 text-[12px] font-semibold text-accent">
+                  <BarChart3 size={14} /> 오답 분석
+                </Link>
+              </span>
             )}
             <p className="w-full text-[12px] text-muted">
               복습 중 {active.length} · 졸업 {graduated}
@@ -394,6 +404,23 @@ export default function WorkbookDetail({
           </button>
         )}
       </div>
+      {fixing && (
+        <WrongSheet
+          wb={wb}
+          due={dueItemsOf(wb.id, data.items, todayYmd).length}
+          taskDone={fixing === "open" ? undefined : fixing.done}
+          onClose={() => setFixing(null)}
+          onComplete={
+            fixing === "open"
+              ? undefined
+              : () => {
+                  const id = fixing.id;
+                  setFixing(null);
+                  updateTask(id, { done: true }).then(notifyWorkbooks, (e) => setError(koreanError(e)));
+                }
+          }
+        />
+      )}
     </>
   );
 }
