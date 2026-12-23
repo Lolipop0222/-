@@ -6,7 +6,7 @@ import { BookOpen, Check, Settings2, TriangleAlert } from "lucide-react";
 import { AppLoader } from "@/components/BrandLoader";
 import { Card, ErrorText, SubHeader } from "@/components/ui";
 import { dayToYmd } from "@/lib/lectures";
-import { CAUSES, RESULT_MARK, RESULT_NAME, buildQueue, gradStep, intervalsText, recordReview, setItemCause, type Cause, type QueueItem, type Result } from "@/lib/review";
+import { CAUSES, RESULT_MARK, RESULT_NAME, baseInterval, buildQueue, gradStep, intervalsText, recordReview, setItemCause, type Cause, type QueueItem, type Result } from "@/lib/review";
 import { SUBJECT_COLOR, type RankedSubject } from "@/lib/subjects";
 import { koreanError } from "@/lib/supabase";
 import { useReview } from "@/lib/useReview";
@@ -80,7 +80,7 @@ export default function ReviewPage() {
     setError(null);
     const sec = phase.at ? (clock() - phase.at) / 1000 : null;
     try {
-      await recordReview(item, result, null, sec, d!.today, d!.exam, d!.load, d!.settings.intervals);
+      await recordReview(item, result, null, sec, d!.today, d!.exam, d!.load, d!.settings.intervals, d!.settings.review_times);
       setTally((t) => ({ ...t, [result]: t[result] + 1 }));
       setPhase({ kind: "answered", result, cause: null });
     } catch (e) {
@@ -116,6 +116,7 @@ export default function ReviewPage() {
         : `p.${solved.wb_page_to}`
       : null;
     const iv = d!.settings.intervals;
+    const times = d!.settings.review_times;
     const subjectLeft = session.slice(idx).filter((x) => x.subject === item.subject).length;
     return (
       <>
@@ -174,11 +175,15 @@ export default function ReviewPage() {
                 <p className="font-semibold">
                   {RESULT_MARK[phase.result]} {RESULT_NAME[phase.result]}
                   {phase.result === "o"
-                    ? item.step >= gradStep(iv)
-                      ? item.streak >= 1
-                        ? " — 졸업! 이제 안 나와요"
-                        : " — 한 번 더 맞히면 졸업이에요"
-                      : " — 다음 간격이 길어져요"
+                    ? times > 0
+                      ? item.step + 1 >= times
+                        ? " — 끝! 이제 과제·알림에 안 나와요"
+                        : ` — ${item.step + 1}/${times}번째, ${baseInterval(item.step + 1, iv)}일 뒤에 한 번 더`
+                      : item.step >= gradStep(iv)
+                        ? item.streak >= 1
+                          ? " — 졸업! 이제 안 나와요"
+                          : " — 한 번 더 맞히면 졸업이에요"
+                        : " — 다음 간격이 길어져요"
                     : phase.result === "tri"
                       ? " — 같은 간격으로 한 번 더"
                       : ` — 처음(${iv[0]}일)부터 다시`}

@@ -12,6 +12,7 @@ import {
   loadAttempts,
   loadItems,
   loadSettings,
+  settleItems,
   targetOf,
   UNGRADED_DAYS,
   type Attempt,
@@ -69,7 +70,10 @@ export function useReview(): ReviewState {
         loadSettings().catch(() => DEFAULT_SETTINGS),
         examsCached(),
       ]);
-      setRaw({ today, workbooks, tasks, items, attempts, settings, exams });
+      // 정한 횟수(기본 1번)를 이미 채운 문제는 끝으로 → 오늘의 복습·과제·알림에서 빠진다 (2026-12-23)
+      const settled = new Set(await settleItems(items, settings.review_times).catch(() => [] as string[]));
+      const fixedItems = settled.size ? items.map((i) => (settled.has(i.id) ? { ...i, state: "graduated" as const } : i)) : items;
+      setRaw({ today, workbooks, tasks, items: fixedItems, attempts, settings, exams });
       setError(null);
     } catch (e) {
       if (isWorkbooksMissing(e)) setMissing(true);

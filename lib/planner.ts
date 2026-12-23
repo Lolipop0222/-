@@ -2,6 +2,7 @@
  * 플래너 — 그날의 과제(TASKS), 데일리 루틴, COMMENT/MEMO, TIMETABLE.
  * 테이블은 supabase/schema.sql의 tasks · routines · planner_days. 모두 RLS로 내 것만 읽고 쓴다.
  */
+import { kstToday } from "@/lib/dday";
 import { supabase } from "@/lib/supabase";
 import { isCounted, sessionSeconds, type StudySession } from "@/lib/study";
 import { normalizeSubject, type Subject } from "@/lib/subjects";
@@ -91,6 +92,13 @@ export async function loadTasks(date: string): Promise<Task[]> {
   const sb = supabase();
   const m = await sb.rpc("materialize_routines", { p_date: date });
   if (m.error) throw m.error;
+  // 오늘 다시 풀 차례가 된 틀린 문제가 있는 문제집마다 「오답 복습」 과제 (2026-12-23, 서버는 오늘만 만든다). 13 전 DB면 함수가 없어 건너뜀
+  if (date === kstToday()) {
+    const r = await sb.rpc("materialize_reviews", { p_date: date });
+    if (r.error && !isPlannerMissing(r.error)) throw r.error;
+    // 새로 만들었으면 문제집 데이터(useReview)도 다시 읽게 — 오답 정리·알림이 그 과제를 알도록
+    if (!r.error && Number(r.data) > 0 && typeof window !== "undefined") window.dispatchEvent(new Event("dp-workbooks-changed"));
+  }
   let res = await sb.from("tasks").select(TASK_COLS_WB2).eq("task_date", date).eq("skipped", false).order("created_at");
   if (isMissingColumn(res.error)) res = await sb.from("tasks").select(TASK_COLS_WB).eq("task_date", date).eq("skipped", false).order("created_at");
   if (isMissingColumn(res.error)) res = await sb.from("tasks").select(TASK_COLS_WB1).eq("task_date", date).eq("skipped", false).order("created_at");
@@ -155,10 +163,14 @@ export async function updateTask(id: string, patch: TaskPatch): Promise<void> {
   if (error) throw error;
 }
 
-/** 루틴에서 온 과제는 그날만 숨긴다 (지우면 다음에 플래너를 열 때 다시 생기므로) */
+/**
+ * 루틴에서 온 과제는 그날만 숨긴다 (지우면 다음에 플래너를 열 때 다시 생기므로).
+ * 오답 복습 과제도 숨긴다 — 자동으로 생긴 것이라 지우면 다시 생긴다 (2026-12-23)
+ */
 export async function removeTask(task: Task): Promise<void> {
   const q = supabase().from("tasks");
-  const { error } = task.routine_id ? await q.update({ skipped: true }).eq("id", task.id) : await q.delete().eq("id", task.id);
+  const hide = !!task.routine_id || (task.wb_mode === "review" && !!task.workbook_id);
+  const { error } = hide ? await q.update({ skipped: true }).eq("id", task.id) : await q.delete().eq("id", task.id);
   if (error) throw error;
 }
 

@@ -51,10 +51,13 @@ export type ReviewItem = {
 
 export type Attempt = { workbook_id: string; number: number; kind: "first" | "review"; result: Result; step: number | null; duration_sec: number | null; day: string; cause: Cause | null };
 
-export type ReviewSettings = { daily_minutes: number; notify: boolean; notify_time: string; exam_school: boolean; exam_suneung: boolean; intervals: number[] };
+export type ReviewSettings = { daily_minutes: number; notify: boolean; notify_time: string; exam_school: boolean; exam_suneung: boolean; intervals: number[]; review_times: number };
 /** 설계서 간격 1·7·21일 */
 export const DEFAULT_INTERVALS = [1, 7, 21];
-export const DEFAULT_SETTINGS: ReviewSettings = { daily_minutes: 40, notify: true, notify_time: "19:00", exam_school: true, exam_suneung: true, intervals: DEFAULT_INTERVALS };
+export const DEFAULT_SETTINGS: ReviewSettings = { daily_minutes: 40, notify: true, notify_time: "19:00", exam_school: true, exam_suneung: true, intervals: DEFAULT_INTERVALS, review_times: 1 };
+/** 틀린 문제를 몇 번 다시 풀면 끝낼지 (2026-12-23) — 1~8, 0 = 주기 끝까지 */
+export const cleanTimes = (v: unknown): number => (Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 8 ? (v as number) : 1);
+export const timesText = (n: number) => (n === 0 ? "주기 끝까지" : `${n}번`);
 
 // ───────────────────────── 간격 사다리 ─────────────────────────
 
@@ -143,11 +146,15 @@ export function dueLoad(items: ReviewItem[]): Map<number, number> {
 export type ItemPatch = Pick<ReviewItem, "step" | "ivl" | "due" | "last_reviewed" | "streak" | "lapses" | "state">;
 
 /** 재풀이 결과 → 항목의 새 상태. 같은 날 다시 푼 것이면 null (기록만) — 설계서 4절 의사 코드 */
-export function onReview(item: ReviewItem, result: Result, today: number, exam: Target | null, load: Map<number, number>, iv: number[] = DEFAULT_INTERVALS): ItemPatch | null {
+export function onReview(item: ReviewItem, result: Result, today: number, exam: Target | null, load: Map<number, number>, iv: number[] = DEFAULT_INTERVALS, times = 0): ItemPatch | null {
   if (item.last_reviewed && ymdToDay(item.last_reviewed) === today) return null;
   let { step, streak, lapses } = item;
+  // step = 마지막으로 틀린 뒤 맞힌(고친) 횟수. 정한 횟수(times)를 채우면 끝 → 과제·알림에서 빠진다 (2026-12-23)
+  if (result === "o" && times > 0 && step + 1 >= times) {
+    return { step: step + 1, ivl: item.ivl, due: item.due, last_reviewed: dayToYmd(today), streak: Math.min(100, streak + 1), lapses, state: "graduated" };
+  }
   if (result === "o") {
-    if (step >= gradStep(iv)) {
+    if (times === 0 && step >= gradStep(iv)) {
       streak += 1;
       if (streak >= 2) return { step, ivl: item.ivl, due: item.due, last_reviewed: dayToYmd(today), streak, lapses, state: "graduated" };
     }
@@ -350,25 +357,32 @@ export async function loadAttempts(sinceYmd: string): Promise<Attempt[]> {
 
 export async function loadSettings(): Promise<ReviewSettings> {
   const cols = "daily_minutes, notify, notify_time, exam_school, exam_suneung";
-  let { data, error } = await supabase().from("review_settings").select(`${cols}, intervals`).maybeSingle();
-  // 13을 다시 실행하기 전 DB: 간격 열 없음 → 기본 간격
+  let { data, error } = await supabase().from("review_settings").select(`${cols}, intervals, review_times`).maybeSingle();
+  // 13을 다시 실행하기 전 DB: 간격·횟수 열 없음 → 기본값
+  if (error && (error.code === "42703" || error.code === "PGRST204")) ({ data, error } = await supabase().from("review_settings").select(`${cols}, intervals`).maybeSingle());
   if (error && (error.code === "42703" || error.code === "PGRST204")) ({ data, error } = await supabase().from("review_settings").select(cols).maybeSingle());
   if (error) throw error;
   if (!data) return DEFAULT_SETTINGS;
   const d = data as Partial<ReviewSettings> & ReviewSettings;
-  return { ...d, notify_time: String(d.notify_time).slice(0, 5), intervals: cleanIntervals(d.intervals) };
+  return { ...d, notify_time: String(d.notify_time).slice(0, 5), intervals: cleanIntervals(d.intervals), review_times: cleanTimes(d.review_times ?? 1) };
 }
 
 /** 저장. 간격 열이 없는 DB면 간격 없이 저장하고 false (간격은 13을 다시 실행해야 저장됨) */
 export async function saveSettings(s: ReviewSettings): Promise<boolean> {
-  const row = { ...s, intervals: cleanIntervals(s.intervals), updated_at: new Date().toISOString() };
+  const row = { ...s, intervals: cleanIntervals(s.intervals), review_times: cleanTimes(s.review_times), updated_at: new Date().toISOString() };
   let { error } = await supabase().from("review_settings").upsert(row, { onConflict: "user_id" });
   let ivSaved = true;
-  if (error && (error.code === "42703" || error.code === "PGRST204")) {
-    const { intervals: _i, ...rest } = row;
-    void _i;
-    ({ error } = await supabase().from("review_settings").upsert(rest, { onConflict: "user_id" }));
+  const old = (e: typeof error) => !!e && (e.code === "42703" || e.code === "PGRST204");
+  if (old(error)) {
+    const { review_times: _t, ...noTimes } = row;
+    void _t;
+    ({ error } = await supabase().from("review_settings").upsert(noTimes, { onConflict: "user_id" }));
     ivSaved = false;
+    if (old(error)) {
+      const { intervals: _i, ...rest } = noTimes;
+      void _i;
+      ({ error } = await supabase().from("review_settings").upsert(rest, { onConflict: "user_id" }));
+    }
   }
   if (error) throw error;
   notifyWorkbooks();
@@ -448,9 +462,10 @@ export async function recordReview(
   exam: Target | null,
   load: Map<number, number>,
   iv: number[] = DEFAULT_INTERVALS,
+  times = 0,
 ): Promise<ItemPatch | null> {
   const sb = supabase();
-  const patch = onReview(item, result, today, exam, load, iv);
+  const patch = onReview(item, result, today, exam, load, iv, times);
   const a = await sb.from("review_attempts").insert({
     workbook_id: item.workbook_id,
     item_id: item.id,
@@ -486,11 +501,13 @@ export async function setItemCause(id: string, cause: Cause | null): Promise<voi
 }
 
 // ───────────────────────── 오답 정리 (2026-12-23) ─────────────────────────
-// 사용자: "오답을 눌렀을 때 몇일차에 푼 문제들을 쭉 나열하고 오답한 문제를 클릭해서 고쳤다고 표시"
-// 첫 풀이 기록(review_attempts kind='first')을 푼 날짜별로 묶고, 틀린(△·×) 기록마다 fixed_at을 단다.
-// 고친 표시는 복습 일정(review_items)과 따로 — 고쳐도 정해진 날에 다시 나온다.
+// 사용자: "오답을 눌렀을 때 몇일차에 푼 문제들을 쭉 나열하고 오답한 문제를 클릭해서 고쳤다고 표시",
+// 이어서 "1번 오답을 진행한 경우에는 2회독 이상을 원하지 않는 한 알림과 과제에 추가하는 시스템을 빼 줘".
+// 고침 = 그 문제를 ○로 다시 푼 것(복습 카드 ○와 같음) → 정해 둔 횟수(review_times, 기본 1)를 채우면 끝(graduated)이라
+// 과제·알림에서 빠지고, 아직이면 다음 간격 뒤에 다시 나온다. 첫 풀이 기록은 푼 날(N일차)로 묶는 데만 쓴다.
 
-export type FirstAttempt = { id: number; number: number; result: Result; cause: Cause | null; day: string; fixed_at: string | null };
+export type WbAttempt = { id: number; number: number; kind: "first" | "review"; result: Result; cause: Cause | null; day: string };
+export type FirstAttempt = WbAttempt;
 export type WrongDay = {
   day: string;
   /** 그 회독 안에서 몇 번째로 푼 날 */
@@ -499,34 +516,32 @@ export type WrongDay = {
   from: number;
   to: number;
   solved: number;
-  wrong: FirstAttempt[];
+  wrong: WbAttempt[];
 };
 
-/** 한 문제집의 첫 풀이 기록 전부. fixed_at 열이 없는 예전 DB면 fixedReady = false */
-export async function loadFirstAttempts(wbId: string): Promise<{ list: FirstAttempt[]; fixedReady: boolean }> {
-  const sb = supabase();
-  const out: FirstAttempt[] = [];
-  let fixedReady = true;
+/** 한 문제집의 풀이 기록 전부 (첫 풀이·재풀이) */
+export async function loadWbAttempts(wbId: string): Promise<WbAttempt[]> {
+  const out: WbAttempt[] = [];
   for (let from = 0; from < 20000; from += 1000) {
-    const q = (cols: string) => sb.from("review_attempts").select(cols).eq("workbook_id", wbId).eq("kind", "first").order("id").range(from, from + 999);
-    let { data, error } = await q("id, number, result, cause, day, fixed_at");
-    if (error && error.code === "42703") {
-      fixedReady = false;
-      ({ data, error } = await q("id, number, result, cause, day"));
-    }
+    const { data, error } = await supabase()
+      .from("review_attempts")
+      .select("id, number, kind, result, cause, day")
+      .eq("workbook_id", wbId)
+      .order("id")
+      .range(from, from + 999);
     if (error) throw error;
-    const rows = (data ?? []) as unknown as FirstAttempt[];
-    out.push(...rows.map((r) => ({ ...r, fixed_at: r.fixed_at ?? null })));
-    if (rows.length < 1000) break;
+    out.push(...((data ?? []) as WbAttempt[]));
+    if (!data || data.length < 1000) break;
   }
-  return { list: out, fixedReady };
+  return out;
 }
 
-/** 푼 날짜별로 묶기 (최근 날이 먼저). 회독 = 같은 문제의 몇 번째 첫 풀이 */
-export function wrongDays(list: FirstAttempt[]): WrongDay[] {
+/** 첫 풀이를 푼 날짜별로 묶기 (최근 날이 먼저). 회독 = 같은 문제의 몇 번째 첫 풀이 */
+export function wrongDays(list: WbAttempt[]): WrongDay[] {
   const seen = new Map<number, number>();
-  const byDay = new Map<string, { round: number; all: FirstAttempt[] }>();
+  const byDay = new Map<string, { round: number; all: WbAttempt[] }>();
   for (const a of list) {
+    if (a.kind !== "first") continue;
     const round = (seen.get(a.number) ?? 0) + 1;
     seen.set(a.number, round);
     const g = byDay.get(a.day) ?? { round: 0, all: [] };
@@ -546,8 +561,64 @@ export function wrongDays(list: FirstAttempt[]): WrongDay[] {
   return out.reverse();
 }
 
-export async function setFixed(ids: number[], fixed: boolean): Promise<void> {
-  if (!ids.length) return;
-  const { error } = await supabase().from("review_attempts").update({ fixed_at: fixed ? new Date().toISOString() : null }).in("id", ids);
-  if (error) throw error;
+const PATCH_KEYS = ["step", "ivl", "due", "last_reviewed", "streak", "lapses", "state"] as const;
+export const patchOf = (i: ReviewItem): ItemPatch => Object.fromEntries(PATCH_KEYS.map((k) => [k, i[k]])) as ItemPatch;
+
+/** 고쳤어요 = ○로 다시 푼 것. 오늘 이미 다시 푼 문제면 아무것도 안 함(patch null) */
+export async function fixItem(
+  item: ReviewItem,
+  today: number,
+  exam: Target | null,
+  load: Map<number, number>,
+  iv: number[],
+  times: number,
+): Promise<{ patch: ItemPatch | null; attemptId: number | null }> {
+  const patch = onReview(item, "o", today, exam, load, iv, times);
+  if (!patch) return { patch: null, attemptId: null };
+  const sb = supabase();
+  const a = await sb
+    .from("review_attempts")
+    .insert({ workbook_id: item.workbook_id, item_id: item.id, number: item.number, kind: "review", result: "o", cause: null, step: item.step, duration_sec: null })
+    .select("id")
+    .single();
+  if (a.error) throw a.error;
+  const u = await sb.from("review_items").update(patch).eq("id", item.id);
+  if (u.error) throw u.error;
+  notifyWorkbooks();
+  return { patch, attemptId: (a.data as { id: number }).id };
+}
+
+/** 잘못 누른 고침 되돌리기 — 고치기 전 상태(prev)가 있으면 그대로, 없으면(다른 날 연 화면) 한 단계 되돌려 오늘 다시 풀 문제로 */
+export async function unfixItem(item: ReviewItem, prev: ItemPatch | null, attemptId: number | null, today: number): Promise<ItemPatch> {
+  const sb = supabase();
+  const back: ItemPatch = prev ?? {
+    step: Math.max(0, item.step - 1),
+    ivl: item.ivl,
+    due: dayToYmd(today),
+    last_reviewed: null,
+    streak: Math.max(0, item.streak - 1),
+    lapses: item.lapses,
+    state: "active",
+  };
+  const u = await sb.from("review_items").update(back).eq("id", item.id);
+  if (u.error) throw u.error;
+  let id = attemptId;
+  if (id === null) {
+    const r = await sb.from("review_attempts").select("id").eq("item_id", item.id).eq("kind", "review").eq("result", "o").eq("day", dayToYmd(today)).order("id", { ascending: false }).limit(1);
+    id = (r.data?.[0] as { id: number } | undefined)?.id ?? null;
+  }
+  if (id !== null) await sb.from("review_attempts").delete().eq("id", id);
+  notifyWorkbooks();
+  return back;
+}
+
+/** 정한 횟수를 이미 채운 문제(예전 규칙으로 남아 있던 것·횟수를 줄인 경우)를 끝으로 — 과제·알림에서 빠지게 */
+export async function settleItems(items: ReviewItem[], times: number): Promise<string[]> {
+  if (times <= 0) return [];
+  const ids = items.filter((i) => i.state === "active" && i.step >= times).map((i) => i.id);
+  for (let k = 0; k < ids.length; k += 200) {
+    const { error } = await supabase().from("review_items").update({ state: "graduated" }).in("id", ids.slice(k, k + 200));
+    if (error) throw error;
+  }
+  return ids;
 }

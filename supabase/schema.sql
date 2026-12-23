@@ -3005,6 +3005,11 @@ alter table review_settings add column if not exists intervals int[] not null de
 alter table review_settings drop constraint if exists review_settings_intervals_check;
 alter table review_settings add constraint review_settings_intervals_check
   check (cardinality(intervals) between 1 and 8 and 1 <= all (intervals) and 365 >= all (intervals));
+-- 틀린 문제를 몇 번 다시 풀면 끝낼지 (2026-12-23, 사용자: "1번 오답을 진행하면 2회독 이상을 원하지 않는 한 알림과 과제에서 빼 줘").
+-- 1 = 한 번 고치면 끝(기본), 2~8 = 그만큼, 0 = 예전처럼 주기 끝까지(마지막 단계에서 ○ 두 번)
+alter table review_settings add column if not exists review_times smallint not null default 1;
+alter table review_settings drop constraint if exists review_settings_review_times_check;
+alter table review_settings add constraint review_settings_review_times_check check (review_times between 0 and 8);
 
 alter table workbooks enable row level security;
 alter table workbook_units enable row level security;
@@ -3228,3 +3233,65 @@ end $$;
 revoke execute on function routines_workbook_follow() from public, anon, authenticated;
 drop trigger if exists routines_workbook_follow on routines;
 create trigger routines_workbook_follow after update on routines for each row execute function routines_workbook_follow();
+
+-- ───────────────────────── 오답 복습 과제 자동으로 (2026-12-23) ─────────────────────────
+-- 사용자: "오늘 3문제를 틀려서 3일 뒤에 오답해야 한다면 3일 뒤에 자동으로 과제에 복습이 생기는 거야".
+-- 앱이 오늘 플래너를 읽을 때(materialize_routines 다음에) 부른다. 오늘(KST)만 만든다 — 지난날·앞날은 안 만듦.
+-- 오늘까지 복습할 날이 된(밀린 것 포함) 문제가 있는 문제집마다 「<문제집> 오답 복습」 과제 하나.
+-- 그날 그 문제집의 오답 복습 과제가 이미 있으면(루틴이 만든 것·직접 적은 것·지운 것(skipped) 모두) 안 만든다
+-- → 학생이 지운 과제는 다시 안 생기고, 두 기기에서 같이 열어도 advisory lock으로 하나만.
+-- 끝낸 문제(state graduated)·잠시 뺀 문제·보관한 문제집은 빼고, 「몇 번 다시 풀지」(review_times)를 다 채운 문제도 뺀다.
+create or replace function materialize_reviews(p_date date) returns int
+language plpgsql set search_path = public as $$
+declare
+  me uuid := auth.uid();
+  n int;
+  w record;
+  made int := 0;
+begin
+  if me is null or p_date is distinct from (now() at time zone 'Asia/Seoul')::date then
+    return 0;
+  end if;
+  perform pg_advisory_xact_lock(hashtext('materialize_reviews:' || me::text));
+  select review_times into n from review_settings where user_id = me;
+  n := coalesce(n, 1);
+  for w in
+    select b.id, b.title
+    from workbooks b
+    where b.user_id = me
+      and not b.archived
+      and exists (
+        select 1 from review_items i
+        where i.workbook_id = b.id and i.user_id = me and i.state = 'active' and i.due <= p_date and (n = 0 or i.step < n)
+      )
+      and not exists (
+        select 1 from tasks t
+        where t.user_id = me and t.task_date = p_date and t.workbook_id = b.id and t.wb_mode = 'review'
+      )
+    order by b.created_at
+  loop
+    exit when (select count(*) from tasks where user_id = me and task_date = p_date) >= 30;
+    begin
+      insert into tasks (task_date, title, workbook_id, wb_mode, wb_amount)
+      values (p_date, left(w.title, 52) || ' 오답 복습', w.id, 'review', 1);
+      made := made + 1;
+    exception when others then
+      exit;
+    end;
+  end loop;
+  return made;
+end $$;
+revoke execute on function materialize_reviews(date) from public, anon;
+grant execute on function materialize_reviews(date) to authenticated;
+
+-- 오답 정리에서 「고쳤어요」를 눌러 둔 문제(그 문제의 마지막 첫 풀이에 fixed_at)는 한 번 고친 것으로 쳐서 끝으로.
+-- 「몇 번 다시 풀지」가 1번(기본)인 학생만. 고침 표시는 이제 앱이 새로 남기지 않아서 여러 번 실행해도 같은 결과.
+update review_items i
+set state = 'graduated', step = greatest(i.step, 1)
+where i.state = 'active'
+  and coalesce((select s.review_times from review_settings s where s.user_id = i.user_id), 1) = 1
+  and (
+    select a.fixed_at from review_attempts a
+    where a.user_id = i.user_id and a.workbook_id = i.workbook_id and a.number = i.number and a.kind = 'first'
+    order by a.id desc limit 1
+  ) is not null;

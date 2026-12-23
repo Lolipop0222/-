@@ -12,6 +12,7 @@ import {
   baseInterval,
   capDays,
   intervalsText,
+  timesText,
   reschedule,
   saveSettings,
   type ReviewSettings,
@@ -21,6 +22,8 @@ import { useReview } from "@/lib/useReview";
 import ReviewNotifyStatus from "@/components/workbooks/ReviewNotifyStatus";
 
 const MINUTES = [20, 30, 40, 60, 90, 120];
+
+const TIMES = [1, 2, 3, 0];
 
 /** 복습 주기 고르기 (2026-12-10 사용자: "복습 주기도 내가 설정해서 알림을 보낼 수 있도록") */
 const PRESETS: { name: string; sub: string; iv: number[] }[] = [
@@ -117,6 +120,35 @@ function Form({ initial, data, missing }: { initial: ReviewSettings; data: NonNu
       </Card>
 
       <Card>
+        <p className="text-[14px] font-bold">틀린 문제, 몇 번 다시 풀까요?</p>
+        <p className="mt-0.5 text-[12px] leading-relaxed text-muted">
+          오답 정리에서 「고쳤어요」를 누르거나 복습 카드에서 ○를 맞힐 때마다 한 번이에요. 이만큼 고치면 그 문제는 끝 — 플래너 과제와 알림에 다시 안 나와요. 또 틀리면(×) 처음부터 다시 세요.
+        </p>
+        <div className="mt-3 grid grid-cols-4 gap-1.5">
+          {TIMES.map((t) => (
+            <button
+              type="button"
+              key={t}
+              aria-pressed={s.review_times === t}
+              onClick={() => set({ review_times: t })}
+              className={`h-10 rounded-xl text-[13px] font-semibold ${s.review_times === t ? "bg-accent text-bg" : "bg-surface-2 text-muted"}`}
+            >
+              {t === 1 ? "1번 (기본)" : t === 0 ? "끝까지" : timesText(t)}
+            </button>
+          ))}
+        </div>
+        <p className="mt-2 rounded-xl bg-surface-2 px-3 py-2 text-[12px] leading-relaxed text-muted">
+          {s.review_times === 0
+            ? "아래 주기를 끝까지 따라가요 — 마지막 단계에서 ○를 두 번 연속 맞혀야 끝나요."
+            : `틀린 날부터 ${(ivError ? initial.intervals : ivNums)
+                .slice(0, s.review_times)
+                .map((d, i, a) => `${a.slice(0, i + 1).reduce((x, y) => x + y, 0)}일 뒤`)
+                .join(" · ")}에 플래너에 「오답 복습」 과제가 생기고 알림이 와요 (맞혔을 때 기준).`}
+          {s.review_times > initial.review_times && initial.review_times > 0 ? " 이미 끝낸 문제는 다시 안 나와요." : ""}
+        </p>
+      </Card>
+
+      <Card>
         <p className="text-[14px] font-bold">복습 주기</p>
         <p className="mt-0.5 text-[12px] leading-relaxed text-muted">
           틀린 문제가 며칠 뒤에 다시 나올지 정해요. ○를 맞히면 다음 단계로, △는 같은 단계, ×는 1단계로 돌아가요. 알림도 이 주기로 생기는 복습을 알려 줘요.
@@ -178,7 +210,7 @@ function Form({ initial, data, missing }: { initial: ReviewSettings; data: NonNu
         ) : (
           <p className="mt-2 rounded-xl bg-surface-2 px-3 py-2 text-[12px] leading-relaxed text-muted">
             {intervalsText(ivNums)} → 그 뒤는 {baseInterval(ivNums.length, ivNums)}일, {baseInterval(ivNums.length + 1, ivNums)}일 …로 두 배씩. 마지막 단계(
-            {ivNums[ivNums.length - 1]}일)에서 ○를 두 번 연속 맞히면 졸업해요. 목표 시험이 가까우면 간격이 그만큼 줄어요.
+            {ivNums[ivNums.length - 1]}일)에서 ○를 두 번 연속 맞히면 졸업해요{s.review_times > 0 ? ` — 「${timesText(s.review_times)}」으로 정해 두면 그 전에 끝나요` : ""}. 목표 시험이 가까우면 간격이 그만큼 줄어요.
           </p>
         )}
         {ivChanged && moves.length > 0 && (

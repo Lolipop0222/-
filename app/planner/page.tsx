@@ -415,12 +415,12 @@ function TaskList({ p, byTask, isToday }: { p: PlannerState; byTask: Map<string,
       {fixing && rv.data && fixing.workbook_id && rv.data.wbs.get(fixing.workbook_id) && (
         <WrongSheet
           wb={rv.data.wbs.get(fixing.workbook_id)!}
-          due={dueItemsOf(fixing.workbook_id, rv.data.items, dayToYmd(rv.data.today)).length}
+          data={rv.data}
           taskDone={fixing.done}
           onClose={() => setFixing(null)}
           onComplete={() => {
             p.update(fixing.id, { done: true });
-            setFixing(null);
+            setFixing({ ...fixing, done: true });
           }}
         />
       )}
@@ -554,7 +554,7 @@ function TaskSheet({
         )}
         <div className="mt-6 grid grid-cols-2 gap-2.5">
           <button onClick={onDelete} className="h-12 rounded-xl border border-line text-[14px] font-semibold text-danger">
-            {task.routine_id ? "오늘만 지우기" : "지우기"}
+            {task.routine_id || (task.wb_mode === "review" && task.workbook_id) ? "오늘만 지우기" : "지우기"}
           </button>
           {canStart ? (
             <button

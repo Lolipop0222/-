@@ -18,7 +18,6 @@ import {
   addWbTask,
   bookProgress,
   deleteWorkbook,
-  dueItemsOf,
   notifyWorkbooks,
   numLabel,
   planOf,
@@ -407,7 +406,7 @@ export default function WorkbookDetail({
       {fixing && (
         <WrongSheet
           wb={wb}
-          due={dueItemsOf(wb.id, data.items, todayYmd).length}
+          data={data}
           taskDone={fixing === "open" ? undefined : fixing.done}
           onClose={() => setFixing(null)}
           onComplete={
@@ -415,7 +414,7 @@ export default function WorkbookDetail({
               ? undefined
               : () => {
                   const id = fixing.id;
-                  setFixing(null);
+                  setFixing({ ...fixing, done: true });
                   updateTask(id, { done: true }).then(notifyWorkbooks, (e) => setError(koreanError(e)));
                 }
           }
