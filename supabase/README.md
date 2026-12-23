@@ -54,3 +54,4 @@ DB 정의는 **`parts/` 폴더의 조각들(01~09)**이 원본이에요. 한 번
 | 2026-12-10 | 쪽 분량은 쪽만 남기도록 `tasks.wb_page_from` 추가, 복습 간격을 학생이 정하는 `review_settings.intervals` 추가 | 13 |
 | 2026-12-11 | 회독: `workbooks.round`·`tasks.wb_round`, 과제에 회독을 넣는 `tasks_workbook_guard` 수정, `workbooks_round_follow` 트리거 | 13 |
 | 2026-12-21 | 문제집 화면에서 플래너 없이 푼 분량 기록: `tasks.wb_direct`(플래너에 안 보이는 기록) | 13 |
+| 2026-12-23 | 단원마다 1번부터 다시 시작하는 문제집(`workbook_units.num_offset`, 번호 상한 300999), 오답 복습 루틴·과제(`wb_mode` 'review') | 13 |

@@ -96,7 +96,7 @@ export function useReview(): ReviewState {
     const todayYmd = dayToYmd(raw.today);
     const spent = raw.attempts.filter((a) => a.kind === "review" && a.day === todayYmd).reduce((s, a) => s + (a.duration_sec ?? 0), 0);
     const queue = buildQueue(raw.items, wbs, raw.today, raw.settings, exam, est, spent);
-    const ungraded = raw.tasks.filter((t) => t.done && !t.wb_graded && wbs.has(t.workbook_id) && raw.today - ymdToDay(t.task_date) <= UNGRADED_DAYS);
+    const ungraded = raw.tasks.filter((t) => t.done && t.wb_mode !== "review" && !t.wb_graded && wbs.has(t.workbook_id) && raw.today - ymdToDay(t.task_date) <= UNGRADED_DAYS);
     return { ...raw, wbs, exam, est, load, queue, ungraded };
   }, [raw, grade]);
 

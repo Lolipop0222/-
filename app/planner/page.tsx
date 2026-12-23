@@ -5,7 +5,8 @@ import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { BookOpen, Check, ChevronLeft, ChevronRight, MonitorPlay, PenLine, Play, Square, X } from "lucide-react";
 import GradeSheet from "@/components/workbooks/GradeSheet";
 import { useReview } from "@/lib/useReview";
-import { achieved, achievedText, amountText, notifyWorkbooks, planOf, planText, useActiveWorkbooks, type WbTask, type Workbook } from "@/lib/workbooks";
+import { achieved, achievedText, amountText, dueItemsOf, notifyWorkbooks, planOf, planText, useActiveWorkbooks, type WbTask, type Workbook } from "@/lib/workbooks";
+import { useRouter } from "next/navigation";
 import WbPicker, { type WbChoice } from "@/components/workbooks/WbPicker";
 import { ThemeIcon } from "@/lib/themeIcons";
 import { useAuth } from "@/components/AuthProvider";
@@ -18,7 +19,7 @@ import { TIMETABLE_HOURS, addDays, secondsByTask, timetableFills, totalSeconds, 
 import { SUBJECTS, SUBJECT_COLOR, subjectLabel, type Track } from "@/lib/subjects";
 import { useDdays } from "@/lib/useDdays";
 import { usePlanner, type PlannerState } from "@/lib/usePlanner";
-import { useActiveCourses, type Course } from "@/lib/lectures";
+import { dayToYmd, useActiveCourses, type Course } from "@/lib/lectures";
 
 /**
  * 플래너 — 종이 플래너(YEAR/MONTH/DAY · D-DAY · COMMENT · TOTAL TIME · TASKS · TIMETABLE · MEMO) 그대로.
@@ -215,6 +216,7 @@ function TaskList({ p, byTask, isToday }: { p: PlannerState; byTask: Map<string,
   // 문제집 과제 (13-workbooks.sql) — 오늘 분량 범위를 보여 주고, 끝내면 채점 화면
   const hasWb = p.tasks.some((t) => t.workbook_id);
   const rv = useReview();
+  const router = useRouter();
   const [grading, setGrading] = useState<Task | null>(null);
   const asWb = (t: Task): WbTask => ({
     id: t.id,
@@ -233,12 +235,24 @@ function TaskList({ p, byTask, isToday }: { p: PlannerState; byTask: Map<string,
   const wbLine = (t: Task) => {
     const wb = t.workbook_id ? rv.data?.wbs.get(t.workbook_id) : null;
     if (!wb || !rv.data) return null;
-    const text = planText(planOf(wb, asWb(t), rv.data.tasks), t.wb_mode ?? "problems");
+    if (t.wb_mode === "review") {
+      // 오답 복습 과제 (2026-12-23) — 오늘 다시 풀 날이 된 그 문제집 문제 수
+      if (t.done) return "오답 복습 끝";
+      const n = dueItemsOf(wb.id, rv.data.items, dayToYmd(rv.data.today)).length;
+      return n ? `오답 복습 · ${n}문제` : "오답 복습 · 오늘 풀 문제 없음";
+    }
+    const text = planText(planOf(wb, asWb(t), rv.data.tasks), t.wb_mode ?? "problems", wb);
     const a = achievedText(achieved(wb, asWb(t)));
     return a ? `${text} · ${a.text}` : text;
   };
   function check(t: Task) {
     const wb = t.workbook_id ? rv.data?.wbs.get(t.workbook_id) : null;
+    if (t.wb_mode === "review") {
+      // 풀 문제가 있으면 그 문제집 복습으로 (다 풀면 복습 화면이 완료로 표시), 없으면 그냥 체크
+      if (!t.done && wb && rv.data && dueItemsOf(wb.id, rv.data.items, dayToYmd(rv.data.today)).length > 0) return router.push(`/review?b=${wb.id}`);
+      p.update(t.id, { done: !t.done });
+      return;
+    }
     if (!t.done && wb) return setGrading(t);
     if (t.done && t.workbook_id) {
       // 채점한 과제는 범위를 남기고(복습은 그대로), 안 한 과제는 범위도 지운다
@@ -249,7 +263,7 @@ function TaskList({ p, byTask, isToday }: { p: PlannerState; byTask: Map<string,
   }
 
   async function submit() {
-    const title = draft.trim() || chosenWb?.title.slice(0, 60) || "";
+    const title = draft.trim() || (chosenWb ? (wbChoice?.mode === "review" ? `${chosenWb.title.slice(0, 52)} 오답 복습` : chosenWb.title.slice(0, 60)) : "");
     if (!title) return;
     const extra = chosenWb && wbChoice
       ? { wb: { workbookId: chosenWb.id, subject: chosenWb.subject, detail: chosenWb.detail, mode: wbChoice.mode, amount: wbChoice.amount } }
@@ -311,7 +325,7 @@ function TaskList({ p, byTask, isToday }: { p: PlannerState; byTask: Map<string,
                   </p>
                 )}
               </button>
-              {t.done && t.workbook_id && !t.wb_graded && rv.data?.wbs.has(t.workbook_id) && (
+              {t.done && t.workbook_id && t.wb_mode !== "review" && !t.wb_graded && rv.data?.wbs.has(t.workbook_id) && (
                 <button onClick={() => setGrading(t)} className="shrink-0 rounded-lg bg-warn-soft px-2 py-1 text-[11px] font-bold text-warn">
                   채점
                 </button>
@@ -344,12 +358,12 @@ function TaskList({ p, byTask, isToday }: { p: PlannerState; byTask: Map<string,
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             maxLength={60}
-            placeholder={chosenWb ? `이름 — 비워 두면 「${chosenWb.title}」` : "+ 과제 적기 (예: 미적분 문제집 2장)"}
+            placeholder={chosenWb ? `이름 — 비워 두면 「${chosenWb.title}${wbChoice?.mode === "review" ? " 오답 복습" : ""}」` : "+ 과제 적기 (예: 미적분 문제집 2장)"}
             className="w-full bg-transparent text-[14px] outline-none placeholder:text-faint"
           />
           {!draft.trim() && !open && workbooks.length > 0 && (
             <button type="button" onClick={() => setOpen(true)} className="mt-1.5 flex items-center gap-1 rounded-lg bg-surface-2 px-2 py-1 text-[11px] font-semibold text-muted">
-              <BookOpen size={12} /> 문제집 분량 추가
+              <BookOpen size={12} /> 문제집 분량·오답 복습 추가
             </button>
           )}
           {(draft.trim() || open) && (
@@ -358,7 +372,8 @@ function TaskList({ p, byTask, isToday }: { p: PlannerState; byTask: Map<string,
               {chosenWb ? (
                 <p className="flex items-center gap-1 text-[11px] text-muted">
                   <span className="size-1.5 shrink-0 rounded-full" style={{ background: SUBJECT_COLOR[chosenWb.subject] }} />
-                  과목은 문제집 과목({subjectLabel(chosenWb.subject, chosenWb.detail)})으로 정해져요. 풀 범위는 지난번 푼 곳 다음부터 이어져요.
+                  과목은 문제집 과목({subjectLabel(chosenWb.subject, chosenWb.detail)})으로 정해져요.{" "}
+                  {wbChoice?.mode === "review" ? "체크하면 그 문제집 복습으로 가요." : "풀 범위는 지난번 푼 곳 다음부터 이어져요."}
                 </p>
               ) : (
                 <SubjectPicker value={choice} onChange={setChoice} track={track} grade={grade} courses={courses} />

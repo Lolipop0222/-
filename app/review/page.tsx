@@ -6,11 +6,11 @@ import { BookOpen, Check, Settings2, TriangleAlert } from "lucide-react";
 import { AppLoader } from "@/components/BrandLoader";
 import { Card, ErrorText, SubHeader } from "@/components/ui";
 import { dayToYmd } from "@/lib/lectures";
-import { CAUSES, RESULT_MARK, RESULT_NAME, gradStep, intervalsText, recordReview, setItemCause, type Cause, type QueueItem, type Result } from "@/lib/review";
+import { CAUSES, RESULT_MARK, RESULT_NAME, buildQueue, gradStep, intervalsText, recordReview, setItemCause, type Cause, type QueueItem, type Result } from "@/lib/review";
 import { SUBJECT_COLOR, type RankedSubject } from "@/lib/subjects";
 import { koreanError } from "@/lib/supabase";
 import { useReview } from "@/lib/useReview";
-import { halveToday, unitOf } from "@/lib/workbooks";
+import { finishReviewTasks, halveToday, numLabel, perUnit, unitOf } from "@/lib/workbooks";
 
 /** 지금 시각 (이벤트 처리에서만 부른다) */
 const clock = () => Date.now();
@@ -31,6 +31,13 @@ export default function ReviewPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [halved, setHalved] = useState<number | null>(null);
+  // ?b=<문제집> — 플래너 「오답 복습」 과제에서 왔을 때 그 문제집만 (2026-12-23)
+  const [only, setOnly] = useState<string | null>(null);
+  const [doneTasks, setDoneTasks] = useState(0);
+  useEffect(() => {
+    const id = setTimeout(() => setOnly(new URLSearchParams(window.location.search).get("b")), 0);
+    return () => clearTimeout(id);
+  }, []);
 
   // 카드가 보인 시각 — 푼 시간(문제당 예상 시간)을 재는 데 쓴다
   useEffect(() => {
@@ -54,7 +61,9 @@ export default function ReviewPage() {
     );
   }
 
-  const q = d.queue;
+  const onlyWb = only ? d.wbs.get(only) ?? null : null;
+  // 한 문제집만 풀 때는 그 문제집의 날이 된 문제를 하루 예산 안에서 (다른 과목 복습에 쓴 시간은 빼지 않음)
+  const q = onlyWb ? buildQueue(d.items.filter((i) => i.workbook_id === onlyWb.id), d.wbs, d.today, d.settings, d.exam, d.est, 0) : d.queue;
   const start = (subject: RankedSubject | null) => {
     const list = q.bySubject.filter((g) => !subject || g.subject === subject).flatMap((g) => g.items);
     if (!list.length) return;
@@ -139,7 +148,14 @@ export default function ReviewPage() {
             <p className="flex items-center justify-center gap-1.5 text-[14px] font-semibold text-muted">
               <BookOpen size={15} /> {item.wb.title}
             </p>
-            <p className="num mt-3 text-[44px] font-bold leading-none">{item.number}번</p>
+            {perUnit(item.wb) ? (
+              <>
+                <p className="mt-3 truncate text-[17px] font-bold">{unit?.name ?? ""}</p>
+                <p className="num mt-1 text-[44px] font-bold leading-none">{numLabel(item.wb, item.number, true)}</p>
+              </>
+            ) : (
+              <p className="num mt-3 text-[44px] font-bold leading-none">{item.number}번</p>
+            )}
             {page && <p className="num mt-2 text-[16px] font-semibold text-muted">{page}</p>}
             <div className="mt-4 flex flex-wrap justify-center gap-1.5 text-[11px]">
               {item.lastCheck && <span className="rounded-full bg-accent-soft px-2 py-0.5 font-semibold text-accent">마지막 점검</span>}
@@ -150,7 +166,9 @@ export default function ReviewPage() {
               <span className="rounded-full bg-surface-2 px-2 py-0.5 text-muted">처음 {item.first_result ? RESULT_MARK[item.first_result] : "×"}</span>
             </div>
             {phase.kind === "ask" ? (
-              <p className="mt-5 text-[13px] leading-relaxed text-muted">해설을 보지 말고 다시 풀어 보세요. 단원은 일부러 가려 뒀어요.</p>
+              <p className="mt-5 text-[13px] leading-relaxed text-muted">
+                해설을 보지 말고 다시 풀어 보세요.{perUnit(item.wb) ? " 단원마다 번호가 다시 시작하는 문제집이라 단원 이름을 같이 보여 줘요." : " 단원은 일부러 가려 뒀어요."}
+              </p>
             ) : (
               <div className="mt-5 rounded-2xl bg-surface-2 px-4 py-3 text-left text-[13px] leading-relaxed">
                 <p className="font-semibold">
@@ -218,6 +236,12 @@ export default function ReviewPage() {
                 onClick={() => {
                   setIdx(idx + 1);
                   setPhase({ kind: "ask", at: 0 });
+                  // 다 풀었으면 오늘 「오답 복습」 과제를 완료로 (그 문제집에 오늘 풀 문제가 더 없을 때)
+                  if (idx + 1 >= session.length) {
+                    const solved = new Set(session.map((x) => x.id));
+                    const left = (wbId: string) => q.bySubject.flatMap((g) => g.items).filter((x) => x.workbook_id === wbId && !solved.has(x.id)).length;
+                    finishReviewTasks(d!.tasks, left, dayToYmd(d!.today)).then(setDoneTasks, () => {});
+                  }
                 }}
                 className="h-14 w-full rounded-2xl bg-accent text-[16px] font-bold text-bg"
               >
@@ -250,6 +274,21 @@ export default function ReviewPage() {
             <p className="text-[13px] text-muted">복습은 데이터베이스 업데이트(13-workbooks)가 필요해요.</p>
           </Card>
         )}
+        {onlyWb && (
+          <div className="flex items-center gap-2 rounded-2xl bg-surface-2 px-4 py-3">
+            <BookOpen size={16} className="shrink-0 text-muted" />
+            <p className="min-w-0 flex-1 truncate text-[14px] font-semibold">「{onlyWb.title}」 오답 복습</p>
+            <button
+              onClick={() => {
+                window.history.replaceState(null, "", window.location.pathname);
+                setOnly(null);
+              }}
+              className="shrink-0 text-[12px] font-semibold text-muted underline"
+            >
+              모든 문제집
+            </button>
+          </div>
+        )}
         {finished && (
           <Card className="text-center">
             <div className="mx-auto grid size-12 place-items-center rounded-full bg-live-soft text-live">
@@ -260,6 +299,7 @@ export default function ReviewPage() {
               ○ {tally.o} · △ {tally.tri} · × {tally.x}
             </p>
             <p className="mt-1 text-[12px] text-faint">맞힌 문제는 간격이 길어지고, 틀린 문제는 내일 다시 나와요.</p>
+            {doneTasks > 0 && <p className="mt-1 text-[12px] font-semibold text-live">플래너의 「오답 복습」 과제 {doneTasks}개를 완료로 표시했어요</p>}
           </Card>
         )}
 

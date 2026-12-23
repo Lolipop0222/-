@@ -16,8 +16,10 @@ import {
   addWbTask,
   bookProgress,
   deleteWorkbook,
+  numLabel,
   planOf,
   planText,
+  progressText,
   setWorkbookArchived,
   startNextRound,
   unitOf,
@@ -133,7 +135,7 @@ export default function WorkbookDetail({
           </div>
           <p className="mt-2 text-[12px] text-muted">
             {pr.lastNo || pr.lastPage
-              ? [pr.lastPage ? `p.${pr.lastPage}까지` : null, pr.lastNo ? `${pr.lastNo}번까지` : null].filter(Boolean).join(" · ") + " 풀었어요"
+              ? progressText(wb, pr) + " 풀었어요"
               : "아직 푼 분량이 없어요"}
             {pr.lastNo && unitOf(wb, pr.lastNo) ? ` · 현재 단원 ${unitOf(wb, pr.lastNo)!.name}` : ""}
           </p>
@@ -195,10 +197,18 @@ export default function WorkbookDetail({
               {todayTasks.map((t) => (
                 <li key={t.id} className="flex items-center gap-2 text-[14px]">
                   <span className={`num min-w-0 flex-1 truncate ${t.done ? "text-faint line-through" : "font-semibold"}`}>
-                    {planText(planOf(wb, t, data.tasks), t.wb_mode)}
+                    {planText(planOf(wb, t, data.tasks), t.wb_mode, wb)}
                   </span>
                   <Achieved wb={wb} t={t} />
-                  {!t.done ? (
+                  {t.wb_mode === "review" ? (
+                    t.done ? (
+                      <span className="shrink-0 text-[12px] text-faint">끝냄</span>
+                    ) : (
+                      <Link href={`/review?b=${wb.id}`} className="shrink-0 rounded-lg bg-accent px-2.5 py-1 text-[12px] font-bold text-bg">
+                        복습하기
+                      </Link>
+                    )
+                  ) : !t.done ? (
                     <button onClick={() => onGrade(t)} className="shrink-0 rounded-lg bg-accent px-2.5 py-1 text-[12px] font-bold text-bg">
                       끝내기
                     </button>
@@ -322,14 +332,14 @@ export default function WorkbookDetail({
             <p className="mb-2 text-[14px] font-bold">푼 기록</p>
             <ul className="divide-y divide-line">
               {[...tasks]
-                .filter((t) => t.done)
+                .filter((t) => t.done && t.wb_mode !== "review")
                 .reverse()
                 .slice(0, 30)
                 .map((t) => (
                   <li key={t.id} className="flex items-center gap-2 py-2 text-[13px]">
                     <span className="w-16 shrink-0 text-muted">{mdOf(ymdToDay(t.task_date))}</span>
                     <span className="num min-w-0 flex-1 truncate">
-                      {planText(planOf(wb, t, data.tasks), t.wb_mode)}
+                      {planText(planOf(wb, t, data.tasks), t.wb_mode, wb)}
                       {wb.round > 1 && <span className="ml-1.5 text-[11px] text-faint">{t.wb_round ?? 1}회독</span>}
                       {t.wb_direct && <span className="ml-1.5 text-[11px] text-faint">바로 기록</span>}
                     </span>
@@ -426,7 +436,7 @@ function ItemRow({
   return (
     <li className={`flex items-center gap-2 py-2 ${item.state !== "active" ? "opacity-55" : ""}`}>
       <span className={`num w-14 shrink-0 text-[14px] font-bold ${item.first_result === "x" ? "text-danger" : "text-warn"}`}>
-        {item.number}번 {item.first_result ? RESULT_MARK[item.first_result] : ""}
+        {numLabel(wb, item.number)} {item.first_result ? RESULT_MARK[item.first_result] : ""}
       </span>
       <div className="min-w-0 flex-1 text-[12px] text-muted">
         <p className="truncate">
@@ -445,7 +455,7 @@ function ItemRow({
       {item.state !== "graduated" && (
         <button
           disabled={busy}
-          aria-label={item.state === "suspended" ? `${item.number}번 다시 넣기` : `${item.number}번 잠시 빼기`}
+          aria-label={item.state === "suspended" ? `${numLabel(wb, item.number)} 다시 넣기` : `${numLabel(wb, item.number)} 잠시 빼기`}
           onClick={() => onState(item.state === "suspended" ? "active" : "suspended")}
           className="grid size-8 shrink-0 place-items-center rounded-lg text-faint active:bg-surface-2"
         >

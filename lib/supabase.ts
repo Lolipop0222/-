@@ -56,6 +56,9 @@ export function koreanError(e: unknown): string {
   if (msg.includes("profiles_class_no_check")) return "반은 1~12반 중에서 골라 주세요";
   if (msg.includes("subject_check")) return "이 과목은 아직 쓸 수 없어요 (데이터베이스 업데이트가 필요해요)";
   if (msg.includes("detail_check")) return "세부 항목 이름이 너무 길어요";
+  if (msg.includes("wb_mode_check")) return "오답 복습은 데이터베이스 업데이트(13-workbooks 다시 실행)가 필요해요";
+  if (msg.includes("problem_from_check") || msg.includes("problem_to_check") || msg.includes("num_offset"))
+    return "단원마다 1번부터 시작하는 문제집은 데이터베이스 업데이트(13-workbooks 다시 실행)가 필요해요";
   if (msg.includes("lecture_check")) return "기타에는 인강을 붙일 수 없어요";
   if (msg.includes("sessions_time_order")) return "끝나는 시각이 시작보다 뒤여야 해요";
   if (msg.includes("sessions_label_check")) return "이름은 20자까지 쓸 수 있어요";

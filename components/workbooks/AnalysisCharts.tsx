@@ -5,6 +5,7 @@ import { RESULT_MARK, RESULT_NAME, type Result } from "@/lib/review";
 import { SUBJECT_COLOR } from "@/lib/subjects";
 import { okRate, tallyN, weekLabel, type Analysis, type CauseRow, type HardRow, type RoundRow, type Tally, type UnitRow, type WeekRow } from "@/lib/wbAnalysis";
 import { baseInterval } from "@/lib/review";
+import { numLabel } from "@/lib/workbooks";
 
 /**
  * 오답 분석 그래프 (app/workbooks/analysis). 색은 토큰만 — ○ live · △ warn · × danger(늘 기호와 같이),
@@ -297,7 +298,7 @@ export function HardList({ rows, showBook }: { rows: HardRow[]; showBook: boolea
     <ul className="divide-y divide-line">
       {rows.map((h) => (
         <li key={`${h.wb.id}:${h.number}`} className="flex items-center gap-2 py-2 text-[13px]">
-          <span className="num w-12 shrink-0 font-bold">{h.number}번</span>
+          <span className="num w-12 shrink-0 whitespace-nowrap font-bold">{numLabel(h.wb, h.number, true)}</span>
           <span className="min-w-0 flex-1 truncate text-muted">
             {showBook ? `${h.wb.title}${h.unit ? ` · ${h.unit}` : ""}` : (h.unit ?? "")}
           </span>

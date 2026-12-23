@@ -21,7 +21,7 @@ export type Task = {
   course_id?: string | null;
   /** 문제집 (13-workbooks.sql) — 하루 분량(문제·쪽)과, 끝내고 채점한 실제 범위 */
   workbook_id?: string | null;
-  wb_mode?: "problems" | "pages" | null;
+  wb_mode?: "problems" | "pages" | "review" | null;
   wb_amount?: number | null;
   wb_from?: number | null;
   wb_to?: number | null;
@@ -36,7 +36,7 @@ export type TaskExtra = {
   lecture?: boolean;
   courseId?: string | null;
   /** 문제집 (13) — 달면 과목은 문제집 과목, 인강·커리는 꺼진다 (DB 트리거 tasks_workbook_guard도 맞춤) */
-  wb?: { workbookId: string; subject: Subject; detail?: string | null; mode: "problems" | "pages"; amount: number } | null;
+  wb?: { workbookId: string; subject: Subject; detail?: string | null; mode: "problems" | "pages" | "review"; amount: number } | null;
 };
 export type TaskPatch = Partial<Pick<Task, "title" | "subject" | "done" | "detail" | "lecture" | "course_id" | "workbook_id" | "wb_mode" | "wb_amount" | "wb_from" | "wb_to" | "wb_page_from" | "wb_page_to" | "wb_graded">>;
 
@@ -50,7 +50,7 @@ export type Routine = {
   course_id?: string | null;
   /** 문제집 (13-workbooks.sql) — 달면 이 루틴이 만드는 과제가 "하루 N문제/N쪽"이 된다 */
   workbook_id?: string | null;
-  wb_mode?: "problems" | "pages" | null;
+  wb_mode?: "problems" | "pages" | "review" | null;
   wb_amount?: number | null;
 };
 export type PlannerDay = { comment: string; memo: string };
@@ -193,7 +193,7 @@ export async function listRoutines(): Promise<Routine[]> {
   return (res.data as unknown as Routine[]).map(normalizeRoutine);
 }
 
-export type RoutineWorkbook = { workbookId: string; mode: "problems" | "pages"; amount: number };
+export type RoutineWorkbook = { workbookId: string; mode: "problems" | "pages" | "review"; amount: number };
 
 /** 루틴을 바꾸면 — 복습 알림(ReviewNotifySync)이 그 요일 문제집 분량을 다시 계산 */
 export const ROUTINES_CHANGED = "dp-routines-changed";

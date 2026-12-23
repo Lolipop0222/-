@@ -124,7 +124,11 @@ export default function WorkbooksPage() {
           {rv.missing ? (
             <Missing />
           ) : (
-            <WorkbookForm key={wb?.id ?? "new"} wb={wb} onCancel={back} onDone={(id) => (wb ? back() : go({ kind: "book", id }, true))} />
+            <WorkbookForm
+              key={wb?.id ?? "new"}
+              wb={wb}
+              hasRecords={!!wb && (d.tasks.some((t) => t.workbook_id === wb.id && t.done && t.wb_mode !== "review") || d.items.some((i) => i.workbook_id === wb.id))}
+              onCancel={back} onDone={(id) => (wb ? back() : go({ kind: "book", id }, true))} />
           )}
         </div>
       </>
@@ -204,7 +208,7 @@ export default function WorkbooksPage() {
                         <div className="min-w-0 flex-1">
                           <p className="truncate font-semibold">{wb.title}</p>
                           <p className="num truncate text-[12px] text-muted">
-                            {t.task_date === todayYmd ? "오늘" : mdOf(ymdToDay(t.task_date))} · {planText(planOf(wb, t, d.tasks), t.wb_mode)}
+                            {t.task_date === todayYmd ? "오늘" : mdOf(ymdToDay(t.task_date))} · {planText(planOf(wb, t, d.tasks), t.wb_mode, wb)}
                           </p>
                         </div>
                         <button onClick={() => setGrading(t)} className="shrink-0 rounded-lg bg-warn-soft px-2.5 py-1 text-[12px] font-bold text-warn">
@@ -236,7 +240,7 @@ export default function WorkbooksPage() {
                   const its = d.items.filter((i) => i.workbook_id === wb.id);
                   const live = its.filter((i) => i.state === "active").length;
                   const grad = its.filter((i) => i.state === "graduated").length;
-                  const todayT = d.tasks.find((t) => t.workbook_id === wb.id && t.task_date === todayYmd && !t.wb_direct);
+                  const todayT = d.tasks.find((t) => t.workbook_id === wb.id && t.task_date === todayYmd && !t.wb_direct && t.wb_mode !== "review");
                   return (
                     <li key={wb.id} className="relative">
                       <button onClick={() => go({ kind: "book", id: wb.id })} className="w-full rounded-2xl border border-line bg-surface px-4 pb-3 pt-3 text-left">
@@ -257,7 +261,7 @@ export default function WorkbooksPage() {
                               {grad ? ` · 졸업 ${grad}` : ""}
                             </span>
                           )}
-                          {todayT && <span className="text-accent">· 오늘 {planText(planOf(wb, todayT, d.tasks), todayT.wb_mode)}</span>}
+                          {todayT && <span className="text-accent">· 오늘 {planText(planOf(wb, todayT, d.tasks), todayT.wb_mode, wb)}</span>}
                         </p>
                         {pct < 100 && <span className="block h-8" aria-hidden />}
                       </button>

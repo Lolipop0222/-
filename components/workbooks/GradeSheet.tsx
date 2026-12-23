@@ -1,11 +1,11 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { X } from "lucide-react";
 import { CAUSES, RESULT_MARK, finishTask, intervalsText, type Cause, type Graded, type Result, type ReviewItem, type Target } from "@/lib/review";
 import { koreanError } from "@/lib/supabase";
 import { SUBJECT_COLOR } from "@/lib/subjects";
-import { addDirectRecord, planOf, planText, problemNumbers, progressOf, removeTask, type WbTask, type Workbook } from "@/lib/workbooks";
+import { addDirectRecord, bookNo, numLabel, perUnit, planOf, planText, problemNumbers, progressOf, rangeLabel, removeTask, unitOf, type Unit, type WbTask, type Workbook } from "@/lib/workbooks";
 import { dayToYmd } from "@/lib/lectures";
 
 const NEXT: Record<Result, Result> = { o: "x", x: "tri", tri: "o" };
@@ -102,6 +102,8 @@ export default function GradeSheet({
     }
   };
   const marked = numbers.filter((n) => (marks.get(n) ?? "o") !== "o");
+  const split = perUnit(wb);
+  const manyUnits = split && new Set(numbers.map((n) => unitOf(wb, n))).size > 1;
   const count = (r: Result) => numbers.filter((n) => (marks.get(n) ?? "o") === r).length;
 
   // 목표 대비
@@ -115,7 +117,7 @@ export default function GradeSheet({
     }
     if (!plan.to || t >= plan.to) return null;
     const rest = plan.numbers.filter((n) => n > t);
-    return rest.length ? `남은 ${rest.length}문제(${rest[0]}${rest.length > 1 ? `~${rest[rest.length - 1]}` : ""}번)는 다음 분량으로 이어져요` : null;
+    return rest.length ? `남은 ${rest.length}문제(${rangeLabel(wb, rest[0], rest[rest.length - 1])})는 다음 분량으로 이어져요` : null;
   })();
 
   async function save(grade: boolean) {
@@ -190,14 +192,14 @@ export default function GradeSheet({
             </p>
             {free ? (
               <p className="mt-0.5 text-[12px] text-muted">
-                {lastNo > 0 ? `지난번 ${lastNo}번까지` : "처음 푸는 문제집"}
+                {lastNo > 0 ? `지난번 ${numLabel(wb, lastNo)}까지` : "처음 푸는 문제집"}
                 {prog.lastPage ? ` · p.${prog.lastPage}까지` : ""}
                 {wb.round > 1 ? ` · ${wb.round}회독` : ""}
                 <span className="text-faint"> · 플래너엔 안 적혀요</span>
               </p>
             ) : (
             <p className="mt-0.5 text-[12px] text-muted">
-              {later ? "푼 분량" : "오늘 분량"} {planText(plan, task.wb_mode)}
+              {later ? "푼 분량" : "오늘 분량"} {planText(plan, task.wb_mode, wb)}
               {!later && (
                 <span className="text-faint">
                   {" "}
@@ -251,10 +253,10 @@ export default function GradeSheet({
               )}
             </p>
             <div className="flex flex-wrap items-center gap-2 text-[14px]">
-              <NumInput label="시작 번호" value={from} onChange={setFrom} />
+              <NoField wb={wb} label="시작" value={from} onChange={setFrom} />
               <span className="text-faint">~</span>
-              <NumInput label="끝 번호" value={to} onChange={setTo} autoFocus={(partial && !pagesMode) || free} />
-              <span className="text-muted">번</span>
+              <NoField wb={wb} label="끝" value={to} onChange={setTo} autoFocus={(partial && !pagesMode) || free} near={from} />
+              {!split && <span className="text-muted">번</span>}
             </div>
             {free && (
               <div className="mt-2 flex flex-wrap gap-1.5">
@@ -272,7 +274,7 @@ export default function GradeSheet({
             )}
             {hasNums && !numsOk && <p className="mt-1 text-[12px] text-danger">번호를 확인해 주세요</p>}
             {numsOk && numbers.length === 0 && <p className="mt-1 text-[12px] text-danger">이 문제집에 없는 번호예요</p>}
-            {pagesMode && !free && lastNo > 0 && <p className="mt-1 text-[11px] text-faint">지난번엔 {lastNo}번까지 채점했어요. 개념·예제 문제는 빼고 적어도 돼요.</p>}
+            {pagesMode && !free && lastNo > 0 && <p className="mt-1 text-[11px] text-faint">지난번엔 {numLabel(wb, lastNo)}까지 채점했어요. 개념·예제 문제는 빼고 적어도 돼요.</p>}
             {free && <p className="mt-1 text-[11px] text-faint">개념·예제 문제는 빼고 적어도 돼요. 번호 없이 쪽만 적으면 진도만 남아요.</p>}
           </div>
 
@@ -301,21 +303,26 @@ export default function GradeSheet({
                 한 번 누르면 × 실패(틀렸거나 해설을 봄), 두 번은 △ 애매(맞혔지만 오래 막히거나 찍음), 세 번은 ○로 돌아와요.
               </p>
               <div className="grid grid-cols-6 gap-1.5">
-                {numbers.map((n) => {
+                {numbers.map((n, i) => {
                   const r = marks.get(n) ?? "o";
+                  // 단원마다 1번부터 다시 시작하면 단원이 바뀌는 곳에 단원 이름
+                  const u = split ? unitOf(wb, n) : null;
+                  const head = split && (i === 0 || unitOf(wb, numbers[i - 1]) !== u);
                   return (
+                    <Fragment key={n}>
+                    {head && <p className="col-span-6 mt-1 truncate text-[11px] font-semibold text-muted first:mt-0">{u?.name ?? ""}</p>}
                     <button
                       type="button"
-                      key={n}
-                      aria-label={`${n}번 ${RESULT_MARK[r]}`}
+                      aria-label={`${numLabel(wb, n)} ${RESULT_MARK[r]}`}
                       onClick={() => setMarks((m) => new Map(m).set(n, NEXT[r]))}
                       className={`num flex h-11 flex-col items-center justify-center rounded-lg border text-[13px] font-semibold leading-none ${
                         r === "x" ? "border-danger bg-danger-soft text-danger" : r === "tri" ? "border-warn bg-warn-soft text-warn" : "border-line text-text"
                       }`}
                     >
-                      {n}
+                      {split ? bookNo(wb, n).no : n}
                       <span className="mt-0.5 text-[11px]">{RESULT_MARK[r]}</span>
                     </button>
+                    </Fragment>
                   );
                 })}
               </div>
@@ -330,8 +337,8 @@ export default function GradeSheet({
               <ul className="space-y-1.5">
                 {marked.map((n) => (
                   <li key={n} className="flex items-center gap-2">
-                    <span className={`num w-12 shrink-0 text-[13px] font-semibold ${marks.get(n) === "x" ? "text-danger" : "text-warn"}`}>
-                      {n}번 {RESULT_MARK[marks.get(n)!]}
+                    <span className={`num min-w-12 max-w-[45%] shrink-0 truncate text-[13px] font-semibold ${marks.get(n) === "x" ? "text-danger" : "text-warn"}`}>
+                      {numLabel(wb, n, !manyUnits)} {RESULT_MARK[marks.get(n)!]}
                     </span>
                     <div className="flex min-w-0 flex-wrap gap-1">
                       {CAUSES.map((c) => {
@@ -395,6 +402,54 @@ export default function GradeSheet({
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * 문제 번호 칸 — 이어지는 문제집은 숫자 하나, 단원마다 1번부터 다시 시작하면 단원 고르기 + 책에 적힌 번호.
+ * value·onChange는 저장하는 번호(단원 자리 + 책 번호)라 나머지 계산은 그대로 쓴다.
+ */
+function NoField({ wb, label, value, onChange, autoFocus, near }: { wb: Workbook; label: string; value: string; onChange: (v: string) => void; autoFocus?: boolean; near?: string }) {
+  const units = [...wb.units].sort((a, b) => a.ord - b.ord);
+  const nearUnit = near ? unitOf(wb, Number(near)) : null;
+  const [picked, setPicked] = useState<Unit | null>(null);
+  if (!perUnit(wb)) return <NumInput label={`${label} 번호`} value={value} onChange={onChange} autoFocus={autoFocus} />;
+  const cur = (value ? unitOf(wb, Number(value)) : null) ?? picked ?? nearUnit ?? units[0];
+  const off = cur?.num_offset ?? 0;
+  const local = value ? String(Number(value) - off) : "";
+  return (
+    <span className="flex items-center gap-1">
+      <select
+        aria-label={`${label} 단원`}
+        value={cur?.id ?? ""}
+        onChange={(e) => {
+          const u = units.find((x) => x.id === e.target.value) ?? null;
+          setPicked(u);
+          if (u && local) onChange(String((u.num_offset ?? 0) + Math.min(Number(local), u.problem_to - (u.num_offset ?? 0))));
+        }}
+        className="h-10 max-w-[8.5rem] truncate rounded-lg border border-line bg-bg px-1.5 text-[13px] outline-none focus:border-accent"
+      >
+        {units.map((u) => (
+          <option key={u.id} value={u.id}>
+            {u.name}
+          </option>
+        ))}
+      </select>
+      <input
+        key={autoFocus ? "f" : "n"}
+        autoFocus={autoFocus}
+        aria-label={`${label} 번호`}
+        inputMode="numeric"
+        value={local}
+        onChange={(e) => {
+          const v = e.target.value.replace(/\D/g, "").slice(0, 3);
+          setPicked(cur ?? null);
+          onChange(v && Number(v) > 0 ? String(off + Number(v)) : "");
+        }}
+        className="num h-10 w-12 rounded-lg border border-line bg-bg px-1 text-center text-[15px] outline-none focus:border-accent"
+      />
+      <span className="text-[13px] text-muted">번</span>
+    </span>
   );
 }
 

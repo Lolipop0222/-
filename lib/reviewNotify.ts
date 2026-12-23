@@ -111,13 +111,13 @@ function wbOfDay(d: ReviewData, routines: WbRoutine[], day: number): { title: st
   };
   const seen = new Set<string>();
   for (const t of d.tasks) {
-    if (t.task_date !== ymd || t.wb_direct) continue; // 문제집 화면에서 바로 기록한 건 할 일이 아니다
+    if (t.task_date !== ymd || t.wb_direct || t.wb_mode === "review") continue; // 바로 기록은 할 일이 아니고, 오답 복습은 복습 알림이 맡는다
     seen.add(t.workbook_id);
     if (!t.done) add(t.workbook_id, t.wb_mode, t.wb_amount);
   }
   const dow = new Date(day * 86_400_000).getUTCDay();
   for (const r of routines) {
-    if (!r.active || !r.workbook_id || seen.has(r.workbook_id) || !r.weekdays.includes(dow)) continue;
+    if (!r.active || !r.workbook_id || r.wb_mode === "review" || seen.has(r.workbook_id) || !r.weekdays.includes(dow)) continue;
     add(r.workbook_id, r.wb_mode, r.wb_amount);
   }
   return [...sum]

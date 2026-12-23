@@ -63,6 +63,30 @@ alter table tasks add column if not exists wb_graded boolean not null default fa
 alter table tasks add column if not exists wb_round int check (wb_round is null or wb_round between 1 and 20);   -- 몇 회독 분량인지 (null = 1)
 alter table tasks add column if not exists wb_direct boolean not null default false;                              -- 문제집 화면에서 바로 기록한 분량 (플래너 TASKS에 안 보임, 2026-12-21)
 create index if not exists tasks_workbook_idx on tasks (workbook_id) where workbook_id is not null;
+
+-- 단원마다 1번부터 다시 시작하는 문제집 (2026-12-23, 사용자: "어떤 문제집은 1,2,3,…1024번 쭉 이어지지만 어떤 문제집은
+--   1단원 1~20번, 2단원 1~37번처럼 뚝뚝 끊어져") — 단원마다 1000칸짜리 번호 자리를 따로 준다.
+--   num_offset = 그 단원의 자리(1000의 배수, 이어지는 문제집은 0). 저장하는 번호 = num_offset + 책에 적힌 번호,
+--   화면은 「단원 이름 · 책에 적힌 번호」로 보여 준다. 자리는 단원을 만들 때 한 번 정하면 바뀌지 않아 기록이 어긋나지 않는다.
+alter table workbook_units add column if not exists num_offset int not null default 0;
+alter table workbook_units drop constraint if exists workbook_units_problem_from_check;
+alter table workbook_units drop constraint if exists workbook_units_problem_to_check;
+alter table workbook_units drop constraint if exists workbook_units_num_offset_check;
+alter table workbook_units add constraint workbook_units_problem_from_check check (problem_from between 1 and 300999);
+alter table workbook_units add constraint workbook_units_problem_to_check check (problem_to between 1 and 300999);
+alter table workbook_units add constraint workbook_units_num_offset_check
+  check (num_offset between 0 and 300000 and num_offset % 1000 = 0 and (num_offset = 0 or (problem_from > num_offset and problem_to < num_offset + 1000)));
+alter table tasks drop constraint if exists tasks_wb_from_check;
+alter table tasks drop constraint if exists tasks_wb_to_check;
+alter table tasks add constraint tasks_wb_from_check check (wb_from is null or wb_from between 1 and 300999);
+alter table tasks add constraint tasks_wb_to_check check (wb_to is null or wb_to between 1 and 300999);
+
+-- 오답 복습 루틴 (2026-12-23, 사용자: "과제에서 문제집 오답을 루틴으로 추가할 수 있도록") — wb_mode 'review' =
+--   그날 그 문제집의 복습할 문제를 푸는 과제(범위·채점 없음, 복습을 끝내면 앱이 완료로 표시)
+alter table routines drop constraint if exists routines_wb_mode_check;
+alter table routines add constraint routines_wb_mode_check check (wb_mode is null or wb_mode in ('problems', 'pages', 'review'));
+alter table tasks drop constraint if exists tasks_wb_mode_check;
+alter table tasks add constraint tasks_wb_mode_check check (wb_mode is null or wb_mode in ('problems', 'pages', 'review'));
 create index if not exists routines_workbook_idx on routines (workbook_id) where workbook_id is not null;
 
 create table if not exists review_items (
@@ -100,6 +124,11 @@ create table if not exists review_attempts (
   at           timestamptz not null default now()
 );
 create index if not exists review_attempts_user_idx on review_attempts (user_id, day);
+-- 단원마다 다시 시작하는 번호 (위 num_offset)를 담을 수 있게 번호 상한을 늘린다 (2026-12-23)
+alter table review_items drop constraint if exists review_items_number_check;
+alter table review_items add constraint review_items_number_check check (number between 1 and 300999);
+alter table review_attempts drop constraint if exists review_attempts_number_check;
+alter table review_attempts add constraint review_attempts_number_check check (number between 1 and 300999);
 
 create table if not exists review_settings (
   user_id       uuid primary key default auth.uid() references profiles (id) on delete cascade,
