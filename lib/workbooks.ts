@@ -404,6 +404,20 @@ export const progressText = (wb: Workbook, pr: Progress) =>
 export const dueItemsOf = <T extends { workbook_id: string; state: string; due: string }>(wbId: string, items: T[], todayYmd: string): T[] =>
   items.filter((i) => i.workbook_id === wbId && i.state === "active" && i.due <= todayYmd);
 
+/**
+ * 오늘 오답할 문제 = 다시 풀 날이 된 것 + 오늘 처음 풀다 틀린 것 (2026-12-23, 사용자: "오늘 푼 문제집 오늘 오답하고 싶은데 안 떠").
+ * 오늘 틀린 문제는 복습일이 내일부터라 예전엔 오늘 오답 정리에 안 보였다. 자동 과제는 여전히 복습일에만 생긴다.
+ */
+export function todayItemsOf<T extends { workbook_id: string; number: number; state: string; due: string; last_reviewed: string | null }>(
+  wbId: string,
+  items: T[],
+  attempts: { workbook_id: string; number: number; kind: string; result: string; day: string }[],
+  todayYmd: string,
+): T[] {
+  const fresh = new Set(attempts.filter((a) => a.workbook_id === wbId && a.kind === "first" && a.day === todayYmd && a.result !== "o").map((a) => a.number));
+  return items.filter((i) => i.workbook_id === wbId && i.state === "active" && (i.due <= todayYmd || (fresh.has(i.number) && i.last_reviewed !== todayYmd)));
+}
+
 /** 문제집 목록 (보관한 것 빼고) — 루틴·플래너 고르기 칩용 */
 export function useActiveWorkbooks(): Workbook[] {
   const [list, setList] = useState<Workbook[]>([]);

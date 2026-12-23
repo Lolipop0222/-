@@ -6,7 +6,7 @@ import { BookOpen, Check, ChevronLeft, ChevronRight, MonitorPlay, PenLine, Play,
 import GradeSheet from "@/components/workbooks/GradeSheet";
 import WrongSheet from "@/components/workbooks/WrongSheet";
 import { useReview } from "@/lib/useReview";
-import { achieved, achievedText, amountText, dueItemsOf, notifyWorkbooks, planOf, planText, useActiveWorkbooks, type WbTask, type Workbook } from "@/lib/workbooks";
+import { achieved, achievedText, amountText, todayItemsOf, notifyWorkbooks, planOf, planText, useActiveWorkbooks, type WbTask, type Workbook } from "@/lib/workbooks";
 import WbPicker, { type WbChoice } from "@/components/workbooks/WbPicker";
 import { ThemeIcon } from "@/lib/themeIcons";
 import { useAuth } from "@/components/AuthProvider";
@@ -238,8 +238,8 @@ function TaskList({ p, byTask, isToday }: { p: PlannerState; byTask: Map<string,
     if (t.wb_mode === "review") {
       // 오답 복습 과제 (2026-12-23) — 오늘 다시 풀 날이 된 그 문제집 문제 수
       if (t.done) return "오답 정리 끝";
-      const n = dueItemsOf(wb.id, rv.data.items, dayToYmd(rv.data.today)).length;
-      return n ? `오답 정리 · 복습할 날 ${n}문제` : "오답 정리 · 눌러서 틀린 문제 보기";
+      const n = todayItemsOf(wb.id, rv.data.items, rv.data.attempts, dayToYmd(rv.data.today)).length;
+      return n ? `오답 정리 · 오늘 ${n}문제` : "오답 정리 · 눌러서 틀린 문제 보기";
     }
     const text = planText(planOf(wb, asWb(t), rv.data.tasks), t.wb_mode ?? "problems", wb);
     const a = achievedText(achieved(wb, asWb(t)));

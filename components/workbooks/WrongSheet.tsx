@@ -21,7 +21,7 @@ import { koreanError } from "@/lib/supabase";
 import { SUBJECT_COLOR } from "@/lib/subjects";
 import { WEEKDAYS } from "@/lib/format";
 import type { ReviewData } from "@/lib/useReview";
-import { bookNo, dueItemsOf, finishReviewTasks, perUnit, rangeLabel, type Workbook } from "@/lib/workbooks";
+import { bookNo, dueItemsOf, finishReviewTasks, todayItemsOf, perUnit, rangeLabel, type Workbook } from "@/lib/workbooks";
 
 const CAUSE_SHORT: Record<string, string> = Object.fromEntries(CAUSES.map((c) => [c.key, c.label.replace(" 부족", "").replace(" 실수", "")]));
 
@@ -40,7 +40,7 @@ type ChipState =
 /**
  * 오답 정리·오답 복습 (2026-12-23, 사용자: "오답을 눌렀을 때 몇일차에 푼 문제들을 쭉 나열하고 오답한 문제를 클릭해서 고쳤다고 표시",
  * 이어서 "틀린 문제가 3일 뒤 오답할 차례면 그날 과제에 자동으로, 1번 오답을 진행하면 2회독 이상을 원하지 않는 한 알림과 과제에서 빼 줘").
- * 「오늘 할 오답」 = 오늘까지 다시 풀 차례가 된 문제를 푼 날(N일차)별로. 누르면 고침(= ○로 다시 푼 것) → 정한 횟수(기본 1번)를 채우면 끝.
+ * 「오늘 할 오답」 = 오늘까지 다시 풀 차례가 된 문제 + 오늘 처음 풀다 틀린 문제를 푼 날(N일차)별로. 누르면 고침(= ○로 다시 푼 것) → 정한 횟수(기본 1번)를 채우면 끝.
  * 못 고친 것은 그대로 두면 다음 날 과제로 넘어간다. 「틀린 문제 전체」 = 푼 날별 모든 오답과 지금 상태(끝·다음 날짜), 미리 고쳐도 된다.
  */
 export default function WrongSheet({
@@ -74,7 +74,7 @@ export default function WrongSheet({
   );
   const due = dueItemsOf(wb.id, items, todayYmd);
   const fixedToday = items.filter((i) => i.last_reviewed === todayYmd);
-  const [view, setView] = useState<"today" | "all">(() => (dueItemsOf(wb.id, data.items, todayYmd).length ? "today" : "all"));
+  const [view, setView] = useState<"today" | "all">(() => (todayItemsOf(wb.id, data.items, data.attempts, todayYmd).length ? "today" : "all"));
 
   useEffect(() => {
     let live = true;
@@ -101,12 +101,14 @@ export default function WrongSheet({
     }
     if (it.state === "graduated") return { kind: "done" };
     if (it.state === "suspended") return { kind: "paused" };
-    return { kind: "todo", due: it.due <= todayYmd };
+    return { kind: "todo", due: it.due <= todayYmd || todaySet.has(n) };
   };
 
   const days = useMemo(() => (attempts ? wrongDays(attempts) : []), [attempts]);
   // 오늘 할 오답: 차례가 된 것 + 오늘 고친 것을, 그 문제를 (가장 최근에) 틀린 날로 묶기
-  const todaySet = new Set([...due, ...fixedToday].map((i) => i.number));
+  // 오늘 할 오답 = 날이 된 것 + 오늘 처음 풀다 틀린 것(바로 오답해도 됨) + 오늘 고친 것
+  const fresh = todayItemsOf(wb.id, items, [...data.attempts, ...(attempts ?? []).map((a) => ({ ...a, workbook_id: wb.id }))], todayYmd);
+  const todaySet = new Set([...due, ...fresh, ...fixedToday].map((i) => i.number));
   const todayDays = (() => {
     const placed = new Set<number>();
     const out: { key: string; title: string; sub: string | null; nums: { n: number; a: WbAttempt | null }[] }[] = [];
@@ -142,8 +144,8 @@ export default function WrongSheet({
           setOver((m) => new Map(m).set(it.id, next));
           setUndo((m) => new Map(m).set(it.id, { prev: before, attemptId: r.attemptId }));
           // 오늘 할 오답을 다 했으면 오늘 오답 복습 과제를 완료로
-          const left = due.filter((i) => i.id !== it.id).length;
-          if (left === 0 && it.due <= todayYmd) finishToday();
+          const left = [...todaySet].filter((n) => n !== it.number && stateOf(n)?.kind === "todo").length;
+          if (left === 0 && todaySet.has(it.number)) finishToday();
         }
       } else if (st.kind === "fixed" && st.undoable) {
         const u = undo.get(it.id);
@@ -241,7 +243,7 @@ export default function WrongSheet({
                 : view === "today"
                   ? todayTotal
                     ? `오늘 할 오답 ${todayTotal}개 중 ${todayFixed}개 고침`
-                    : "오늘 다시 풀 차례인 문제가 없어요"
+                    : "오늘 오답할 문제가 없어요"
                   : wrongAll.length
                     ? `틀린 문제 ${new Set(wrongAll.map((a) => a.number)).size}개 · 끝낸 것 ${doneAll.size}개`
                     : "아직 틀린 문제가 없어요"}
