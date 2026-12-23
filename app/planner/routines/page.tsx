@@ -58,7 +58,7 @@ export default function RoutinesPage() {
     setError(null);
     try {
       const book = wbOf(wb?.workbookId)?.title ?? "";
-      const name = title.trim() || (wb?.mode === "review" ? `${book.slice(0, 52)} 오답 복습` : book);
+      const name = title.trim() || (wb?.mode === "review" ? `${book.slice(0, 52)} 오답` : book);
       const r = await addRoutine(name, wb ? (wbOf(wb.workbookId)?.subject ?? pickedSubject) : pickedSubject, [...days].sort(), wb ? null : courseId, wb);
       setRoutines((list) => [...(list ?? []), r]);
       setTitle("");
@@ -115,7 +115,7 @@ export default function RoutinesPage() {
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 maxLength={60}
-                placeholder={wb ? `비우면 「${wbOf(wb.workbookId)?.title ?? "문제집"}${wb.mode === "review" ? " 오답 복습" : ""}」` : "예: 영단어 30개, 비문학 3지문, 수학 오답노트"}
+                placeholder={wb ? `비우면 「${wbOf(wb.workbookId)?.title ?? "문제집"}${wb.mode === "review" ? " 오답" : ""}」` : "예: 영단어 30개, 비문학 3지문, 수학 오답노트"}
                 className="h-12 w-full rounded-xl border border-line bg-bg px-4 text-[15px] outline-none placeholder:text-faint focus:border-accent"
               />
               <div>

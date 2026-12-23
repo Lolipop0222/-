@@ -6,8 +6,8 @@
  */
 
 import { dayToYmd, ymdToDay } from "@/lib/lectures";
-import { CAUSES, type Attempt, type Cause, type Result, type ReviewItem } from "@/lib/review";
-import { unitOf, type Workbook } from "@/lib/workbooks";
+import { CAUSES, cleanFirsts, isMissingCol, type Attempt, type Cause, type Result, type ReviewItem } from "@/lib/review";
+import { NO_UNIT, isRealUnit, unitOf, type Workbook } from "@/lib/workbooks";
 
 export type Tally = { o: number; tri: number; x: number };
 const zero = (): Tally => ({ o: 0, tri: 0, x: 0 });
@@ -48,7 +48,8 @@ const weekStart = (d: number) => d - ((((d + 4) % 7) + 6) % 7);
 
 export function analyze(wbs: Map<string, Workbook>, items: ReviewItem[], attempts: Attempt[], only: string | null, today: number): Analysis {
   const pick = (id: string) => (only ? id === only : true) && wbs.has(id);
-  const A = attempts.filter((a) => pick(a.workbook_id));
+  // 같은 회독에 다시 채점한 첫 풀이는 마지막 것만, 회독은 기록의 round로 (2026-12-23)
+  const A = cleanFirsts(attempts.filter((a) => pick(a.workbook_id)), (id) => wbs.get(id)?.round ?? 1);
   const I = items.filter((i) => pick(i.workbook_id));
 
   const firstCount = new Map<string, number>();
@@ -71,8 +72,8 @@ export function analyze(wbs: Map<string, Workbook>, items: ReviewItem[], attempt
     if (a.result === "tri") p.tri += 1;
     const r = a.result as Result;
     if (a.kind === "first") {
-      const k = (firstCount.get(key) ?? 0) + 1;
-      firstCount.set(key, k);
+      const k = a.round;
+      firstCount.set(key, Math.max(k, firstCount.get(key) ?? 0));
       const row = passes.get(k) ?? { t: zero(), sec: [] };
       row.t[r] += 1;
       passes.set(k, row);
@@ -80,8 +81,8 @@ export function analyze(wbs: Map<string, Workbook>, items: ReviewItem[], attempt
       p.firsts.push(r);
       // 단원
       const u = unitOf(wb, a.number);
-      const uk = `${wb.id}:${u?.id ?? "-"}`;
-      const ur = units.get(uk) ?? { key: uk, name: u?.name ?? "단원 없음", wb, t: zero(), rate: 0, causes: { concept: 0, idea: 0, calc: 0, time: 0 } };
+      const uk = `${wb.id}:${!isRealUnit(u) || !u ? "-" : u.id}`;
+      const ur = units.get(uk) ?? { key: uk, name: u && isRealUnit(u) ? u.name : NO_UNIT, wb, t: zero(), rate: 0, causes: { concept: 0, idea: 0, calc: 0, time: 0 } };
       ur.t[r] += 1;
       if (r !== "o" && a.cause) ur.causes[a.cause] += 1;
       units.set(uk, ur);
@@ -193,14 +194,20 @@ export const weekLabel = (start: number) => {
 export async function loadAllAttempts(): Promise<Attempt[]> {
   const { supabase } = await import("@/lib/supabase");
   const out: Attempt[] = [];
+  let withRound = true;
   for (let from = 0; from < 20000; from += 1000) {
     const { data, error } = await supabase()
       .from("review_attempts")
-      .select("workbook_id, number, kind, result, step, duration_sec, day, cause")
+      .select(`workbook_id, number, kind, result, step, duration_sec, day, cause${withRound ? ", round" : ""}`)
       .order("id")
       .range(from, from + 999);
+    if (isMissingCol(error) && withRound) {
+      withRound = false;
+      from -= 1000;
+      continue;
+    }
     if (error) throw error;
-    out.push(...((data ?? []) as Attempt[]));
+    out.push(...((data ?? []) as unknown as Attempt[]));
     if (!data || data.length < 1000) break;
   }
   return out;

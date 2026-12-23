@@ -2,13 +2,13 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { Archive, ArchiveRestore, ArrowLeft, BarChart3, BookOpen, ListChecks, Pause, PenLine, Pencil, Play, RotateCcw, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, ArrowLeft, BarChart3, BookOpen, ListChecks, PenLine, Pencil, RotateCcw, Trash2 } from "lucide-react";
 import { Badge, Card, ErrorText } from "@/components/ui";
 import WbPicker, { type WbChoice } from "@/components/workbooks/WbPicker";
 import WrongSheet from "@/components/workbooks/WrongSheet";
 import { updateTask } from "@/lib/planner";
 import { dayToYmd, mdOf, ymdToDay } from "@/lib/lectures";
-import { CAUSES, RESULT_MARK, baseInterval, intervalsText, setItemState, type ReviewItem } from "@/lib/review";
+import { CAUSES } from "@/lib/review";
 import { SUBJECT_COLOR } from "@/lib/subjects";
 import { koreanError } from "@/lib/supabase";
 import type { ReviewData } from "@/lib/useReview";
@@ -18,12 +18,14 @@ import {
   addWbTask,
   bookProgress,
   deleteWorkbook,
+  isRealUnit,
   notifyWorkbooks,
-  numLabel,
   planOf,
   planText,
   progressText,
+  rangeLabel,
   setWorkbookArchived,
+  stageOf,
   startNextRound,
   unitOf,
   type WbTask,
@@ -31,7 +33,7 @@ import {
 } from "@/lib/workbooks";
 
 /**
- * 문제집 하나 — 진도, 오늘 분량, 복습 단계 분포, 오답 목록(잠시 빼기), 푼 기록(채점), 관리.
+ * 문제집 하나 — 진도, 오늘 분량, 오답(할 것·회독·끝 + 오답 정리), 푼 기록(채점), 관리.
  */
 export default function WorkbookDetail({
   wb,
@@ -54,29 +56,23 @@ export default function WorkbookDetail({
   const tasks = useMemo(() => data.tasks.filter((t) => t.workbook_id === wb.id), [data.tasks, wb.id]);
   const items = useMemo(() => data.items.filter((i) => i.workbook_id === wb.id).sort((a, b) => a.number - b.number), [data.items, wb.id]);
   const iv = data.settings.intervals;
-  /** 복습 단계 이름 — 다음 간격으로 부른다 */
-  const stepName = (s: number) => `${baseInterval(s, iv)}일`;
   const { pct, text: progText, pr } = bookProgress(wb, data.tasks);
   const todayTasks = tasks.filter((t) => t.task_date === todayYmd && !t.wb_direct); // 바로 기록은 「푼 기록」에만
   const [add, setAdd] = useState<WbChoice | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [showAll, setShowAll] = useState(false);
   const [confirmDel, setConfirmDel] = useState(false);
   const [confirmRound, setConfirmRound] = useState(false);
   const [roundNote, setRoundNote] = useState<string | null>(null);
   const [fixing, setFixing] = useState<WbTask | "open" | null>(null);
 
-  const active = items.filter((i) => i.state === "active");
-  const graduated = items.filter((i) => i.state === "graduated").length;
-  const suspended = items.filter((i) => i.state === "suspended").length;
-  const L = iv.length;
-  const steps = Array.from({ length: L + 1 }, (_, s) => active.filter((i) => (s === L ? i.step >= L : i.step === s)).length);
-  const maxStep = Math.max(1, ...steps, graduated);
+  const units = wb.units.filter(isRealUnit);
+  const stages = items.map((i) => stageOf(i, todayYmd));
+  const nWrong = stages.filter((x) => x === "wrong").length;
+  const nRound = stages.filter((x) => x === "round").length;
+  const nWait = stages.filter((x) => x === "wait").length;
+  const nDone = stages.filter((x) => x === "done").length;
   const causeCount = CAUSES.map((c) => ({ ...c, n: items.filter((i) => i.cause === c.key).length })).filter((c) => c.n > 0);
-  const graded = tasks.filter((t) => t.done && t.wb_graded && t.wb_from && t.wb_to);
-  const gradedCount = graded.reduce((s, t) => s + countIn(wb, t), 0);
-  const wrongRate = gradedCount ? Math.round((items.length / gradedCount) * 100) : null;
 
   async function run(f: () => Promise<void>) {
     if (busy) return;
@@ -90,8 +86,6 @@ export default function WorkbookDetail({
       setBusy(false);
     }
   }
-
-  const shown = showAll ? items : items.filter((i) => i.state !== "graduated").slice(0, 40);
 
   return (
     <>
@@ -141,8 +135,28 @@ export default function WorkbookDetail({
             {pr.lastNo || pr.lastPage
               ? progressText(wb, pr) + " 풀었어요"
               : "아직 푼 분량이 없어요"}
-            {pr.lastNo && unitOf(wb, pr.lastNo) ? ` · 현재 단원 ${unitOf(wb, pr.lastNo)!.name}` : ""}
+            {pr.lastNo && isRealUnit(unitOf(wb, pr.lastNo)) ? ` · 현재 단원 ${unitOf(wb, pr.lastNo)!.name}` : ""}
           </p>
+          {units.length > 0 && (
+            <details className="mt-2 text-[12px]">
+              <summary className="cursor-pointer font-semibold text-muted">단원 {units.length}개</summary>
+              <ul className="mt-1.5 space-y-1">
+                {units.map((u) => {
+                  const n = u.problem_to - u.problem_from + 1;
+                  const did = Math.max(0, Math.min(n, (pr.lastNo ?? 0) - u.problem_from + 1));
+                  return (
+                    <li key={u.id} className="flex items-center gap-2">
+                      <span className="min-w-0 flex-1 truncate">{u.name}</span>
+                      <span className="num shrink-0 text-faint">{rangeLabel({ units: [u] } as Workbook, u.problem_from, u.problem_to).replace(`${u.name} `, "")}</span>
+                      <span className={`num w-14 shrink-0 text-right font-semibold ${did === n ? "text-live" : "text-muted"}`}>
+                        {did}/{n}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </details>
+          )}
           {!wb.archived && pct < 100 && (
             <button
               onClick={onRecord}
@@ -267,73 +281,43 @@ export default function WorkbookDetail({
           )}
         </Card>
 
-        {/* 복습 */}
+        {/* 오답·회독 (2026-12-23 단순화 — 단계 막대·문제 목록 대신 숫자 3개 + 오답 정리) */}
         <Card>
-          <div className="mb-3 flex flex-wrap items-baseline gap-x-2 gap-y-1">
-            <p className="text-[14px] font-bold">복습 단계</p>
+          <div className="flex items-baseline gap-2">
+            <p className="text-[14px] font-bold">오답</p>
             {items.length > 0 && (
-              <span className="ml-auto flex items-center gap-3">
-                <button onClick={() => setFixing("open")} className="flex items-center gap-1 text-[12px] font-semibold text-accent">
-                  <ListChecks size={14} /> 오답 정리
-                </button>
-                <Link href={`/workbooks/analysis?b=${wb.id}`} className="flex items-center gap-1 text-[12px] font-semibold text-accent">
-                  <BarChart3 size={14} /> 오답 분석
-                </Link>
-              </span>
+              <Link href={`/workbooks/analysis?b=${wb.id}`} className="ml-auto flex items-center gap-1 text-[12px] font-semibold text-accent">
+                <BarChart3 size={14} /> 오답 분석
+              </Link>
             )}
-            <p className="w-full text-[12px] text-muted">
-              복습 중 {active.length} · 졸업 {graduated}
-              {suspended ? ` · 뺀 것 ${suspended}` : ""}
-            </p>
           </div>
           {items.length === 0 ? (
-            <p className="text-[12px] leading-relaxed text-faint">채점할 때 △·×를 표시한 문제가 여기 쌓이고, {intervalsText(iv)} 뒤에 다시 나와요.</p>
+            <p className="mt-1 text-[12px] leading-relaxed text-faint">채점할 때 △·×를 표시한 문제가 여기 모여요. 틀린 날 바로 오답해도 되고, {iv[0]}일 뒤엔 플래너에 오답 과제가 생겨요.</p>
           ) : (
             <>
-              <div className="flex h-28 items-end gap-2">
-                {[...steps.map((n, s) => ({ n, label: s === L ? "장기" : stepName(s) })), { n: graduated, label: "졸업" }].map((b, i, arr) => (
-                  <div key={i} className="flex flex-1 flex-col items-center gap-1">
-                    <span className="num text-[12px] font-semibold">{b.n}</span>
-                    <div
-                      className={`w-full rounded-t-md ${i === arr.length - 1 ? "bg-live" : ""}`}
-                      style={{
-                        height: `${Math.max(3, (b.n / maxStep) * 72)}px`,
-                        background: i === arr.length - 1 ? undefined : SUBJECT_COLOR[wb.subject],
-                        opacity: i === arr.length - 1 ? 1 : 0.45 + (i / Math.max(1, arr.length - 2)) * 0.55,
-                      }}
-                    />
-                    <span className="text-[11px] text-muted">{b.label}</span>
+              <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+                {[
+                  { n: nWrong, l: "오답 할 것", c: nWrong ? "text-danger" : "" },
+                  { n: nRound + nWait, l: nRound ? `회독 (오늘 ${nRound})` : "회독 기다림", c: "" },
+                  { n: nDone, l: "끝", c: "text-live" },
+                ].map((b) => (
+                  <div key={b.l} className="rounded-xl bg-surface-2 py-2">
+                    <p className={`num text-[20px] font-bold ${b.c}`}>{b.n}</p>
+                    <p className="text-[11px] text-muted">{b.l}</p>
                   </div>
                 ))}
               </div>
-              <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-[12px] text-muted">
-                {wrongRate !== null && <span>채점한 문제 중 복습으로 간 비율 {wrongRate}%</span>}
-                {causeCount.map((c) => (
-                  <span key={c.key}>
-                    {c.label} {c.n}
-                  </span>
-                ))}
-              </div>
+              <button onClick={() => setFixing("open")} className="mt-3 flex h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-accent text-[14px] font-bold text-bg">
+                <ListChecks size={16} /> 오답 정리 {nWrong + nRound ? `· ${nWrong + nRound}문제` : ""}
+              </button>
+              {causeCount.length > 0 && (
+                <p className="mt-2 text-[12px] text-muted">
+                  틀린 이유 · {causeCount.map((c) => `${c.label} ${c.n}`).join(" · ")}
+                </p>
+              )}
             </>
           )}
         </Card>
-
-        {/* 오답 목록 */}
-        {items.length > 0 && (
-          <Card>
-            <p className="mb-2 text-[14px] font-bold">복습 문제</p>
-            <ul className="divide-y divide-line">
-              {shown.map((i) => (
-                <ItemRow key={i.id} item={i} wb={wb} today={today} iv={iv} busy={busy} onState={(st) => run(() => setItemState(i.id, st))} />
-              ))}
-            </ul>
-            {(items.length > shown.length || showAll) && (
-              <button onClick={() => setShowAll(!showAll)} className="mt-2 w-full py-1 text-[12px] font-semibold text-muted">
-                {showAll ? "접기" : `졸업한 문제까지 전부 보기 (${items.length})`}
-              </button>
-            )}
-          </Card>
-        )}
 
         {/* 푼 기록 */}
         {tasks.length > 0 && (
@@ -395,8 +379,8 @@ export default function WorkbookDetail({
             {confirmDel ? "정말 지우기" : "지우기"}
           </button>
         </div>
-        {confirmDel && <p className="text-center text-[12px] text-danger">복습 문제·풀이 기록도 모두 지워져요. 플래너 과제와 공부 시간은 남아요.</p>}
-        <p className="text-center text-[11px] text-faint">보관함으로 옮기면 그 문제집의 복습이 쉬어요.</p>
+        {confirmDel && <p className="text-center text-[12px] text-danger">오답·풀이 기록도 모두 지워져요. 플래너 과제와 공부 시간은 남아요.</p>}
+        <p className="text-center text-[11px] text-faint">보관함으로 옮기면 그 문제집의 오답 과제·알림이 쉬어요.</p>
         {!wb.archived && pct < 100 && !confirmRound && wb.round < 20 && (
           <button onClick={() => { setConfirmRound(true); window.scrollTo({ top: 0, behavior: "smooth" }); }} className="mx-auto block text-[12px] font-semibold text-muted underline underline-offset-2">
             다 못 풀었지만 {wb.round + 1}회독으로 넘어가기
@@ -429,65 +413,4 @@ function Achieved({ wb, t }: { wb: Workbook; t: WbTask }) {
   const a = achievedText(achieved(wb, t));
   if (!a) return null;
   return <span className={`num shrink-0 text-[12px] font-semibold ${a.short ? "text-warn" : "text-faint"}`}>{a.text}</span>;
-}
-
-function countIn(wb: Workbook, t: WbTask): number {
-  let n = 0;
-  for (const u of wb.units) {
-    const a = Math.max(u.problem_from, t.wb_from ?? 0);
-    const b = Math.min(u.problem_to, t.wb_to ?? -1);
-    if (b >= a) n += b - a + 1;
-  }
-  return n;
-}
-
-function ItemRow({
-  item,
-  wb,
-  today,
-  iv,
-  busy,
-  onState,
-}: {
-  item: ReviewItem;
-  wb: Workbook;
-  today: number;
-  iv: number[];
-  busy: boolean;
-  onState: (s: ReviewItem["state"]) => void;
-}) {
-  const due = ymdToDay(item.due);
-  const unit = wb.units.find((u) => u.id === item.unit_id) ?? unitOf(wb, item.number);
-  const cause = CAUSES.find((c) => c.key === item.cause)?.label;
-  return (
-    <li className={`flex items-center gap-2 py-2 ${item.state !== "active" ? "opacity-55" : ""}`}>
-      <span className={`num w-14 shrink-0 text-[14px] font-bold ${item.first_result === "x" ? "text-danger" : "text-warn"}`}>
-        {numLabel(wb, item.number)} {item.first_result ? RESULT_MARK[item.first_result] : ""}
-      </span>
-      <div className="min-w-0 flex-1 text-[12px] text-muted">
-        <p className="truncate">
-          {unit?.name ?? ""}
-          {cause ? ` · ${cause}` : ""}
-        </p>
-        <p className="num">
-          {item.state === "graduated"
-            ? "졸업"
-            : item.state === "suspended"
-              ? "잠시 뺌"
-              : `${baseInterval(item.step, iv)}일 단계 · ${due <= today ? (due < today ? `${today - due}일 밀림` : "오늘") : `${mdOf(due)}`}`}
-          {item.lapses >= 3 && <span className="ml-1 font-semibold text-danger">개념부터 다시</span>}
-        </p>
-      </div>
-      {item.state !== "graduated" && (
-        <button
-          disabled={busy}
-          aria-label={item.state === "suspended" ? `${numLabel(wb, item.number)} 다시 넣기` : `${numLabel(wb, item.number)} 잠시 빼기`}
-          onClick={() => onState(item.state === "suspended" ? "active" : "suspended")}
-          className="grid size-8 shrink-0 place-items-center rounded-lg text-faint active:bg-surface-2"
-        >
-          {item.state === "suspended" ? <Play size={15} /> : <Pause size={15} />}
-        </button>
-      )}
-    </li>
-  );
 }

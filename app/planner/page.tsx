@@ -6,7 +6,7 @@ import { BookOpen, Check, ChevronLeft, ChevronRight, MonitorPlay, PenLine, Play,
 import GradeSheet from "@/components/workbooks/GradeSheet";
 import WrongSheet from "@/components/workbooks/WrongSheet";
 import { useReview } from "@/lib/useReview";
-import { achieved, achievedText, amountText, todayItemsOf, notifyWorkbooks, planOf, planText, useActiveWorkbooks, type WbTask, type Workbook } from "@/lib/workbooks";
+import { achieved, achievedText, amountText, todoItemsOf, notifyWorkbooks, planOf, planText, useActiveWorkbooks, type WbTask, type Workbook } from "@/lib/workbooks";
 import WbPicker, { type WbChoice } from "@/components/workbooks/WbPicker";
 import { ThemeIcon } from "@/lib/themeIcons";
 import { useAuth } from "@/components/AuthProvider";
@@ -238,8 +238,11 @@ function TaskList({ p, byTask, isToday }: { p: PlannerState; byTask: Map<string,
     if (t.wb_mode === "review") {
       // 오답 복습 과제 (2026-12-23) — 오늘 다시 풀 날이 된 그 문제집 문제 수
       if (t.done) return "오답 정리 끝";
-      const n = todayItemsOf(wb.id, rv.data.items, rv.data.attempts, dayToYmd(rv.data.today)).length;
-      return n ? `오답 정리 · 오늘 ${n}문제` : "오답 정리 · 눌러서 틀린 문제 보기";
+      const ymd = dayToYmd(rv.data.today);
+      const todo = todoItemsOf(wb.id, rv.data.items, ymd);
+      const w = todo.filter((i) => i.step === 0).length;
+      const r = todo.length - w;
+      return todo.length ? [w ? `오답 ${w}문제` : null, r ? `회독 ${r}문제` : null].filter(Boolean).join(" · ") : "눌러서 틀린 문제 보기";
     }
     const text = planText(planOf(wb, asWb(t), rv.data.tasks), t.wb_mode ?? "problems", wb);
     const a = achievedText(achieved(wb, asWb(t)));
@@ -263,7 +266,7 @@ function TaskList({ p, byTask, isToday }: { p: PlannerState; byTask: Map<string,
   }
 
   async function submit() {
-    const title = draft.trim() || (chosenWb ? (wbChoice?.mode === "review" ? `${chosenWb.title.slice(0, 52)} 오답 복습` : chosenWb.title.slice(0, 60)) : "");
+    const title = draft.trim() || (chosenWb ? (wbChoice?.mode === "review" ? `${chosenWb.title.slice(0, 52)} 오답` : chosenWb.title.slice(0, 60)) : "");
     if (!title) return;
     const extra = chosenWb && wbChoice
       ? { wb: { workbookId: chosenWb.id, subject: chosenWb.subject, detail: chosenWb.detail, mode: wbChoice.mode, amount: wbChoice.amount } }
@@ -358,12 +361,12 @@ function TaskList({ p, byTask, isToday }: { p: PlannerState; byTask: Map<string,
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             maxLength={60}
-            placeholder={chosenWb ? `이름 — 비워 두면 「${chosenWb.title}${wbChoice?.mode === "review" ? " 오답 복습" : ""}」` : "+ 과제 적기 (예: 미적분 문제집 2장)"}
+            placeholder={chosenWb ? `이름 — 비워 두면 「${chosenWb.title}${wbChoice?.mode === "review" ? " 오답" : ""}」` : "+ 과제 적기 (예: 미적분 문제집 2장)"}
             className="w-full bg-transparent text-[14px] outline-none placeholder:text-faint"
           />
           {!draft.trim() && !open && workbooks.length > 0 && (
             <button type="button" onClick={() => setOpen(true)} className="mt-1.5 flex items-center gap-1 rounded-lg bg-surface-2 px-2 py-1 text-[11px] font-semibold text-muted">
-              <BookOpen size={12} /> 문제집 분량·오답 복습 추가
+              <BookOpen size={12} /> 문제집 분량·오답 추가
             </button>
           )}
           {(draft.trim() || open) && (

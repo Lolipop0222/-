@@ -6,7 +6,7 @@ import { BookOpen, Check, Settings2, TriangleAlert } from "lucide-react";
 import { AppLoader } from "@/components/BrandLoader";
 import { Card, ErrorText, SubHeader } from "@/components/ui";
 import { dayToYmd } from "@/lib/lectures";
-import { CAUSES, RESULT_MARK, RESULT_NAME, baseInterval, buildQueue, gradStep, intervalsText, recordReview, setItemCause, type Cause, type QueueItem, type Result } from "@/lib/review";
+import { CAUSES, RESULT_MARK, RESULT_NAME, baseInterval, buildQueue, gradStep, recordReview, setItemCause, type Cause, type QueueItem, type Result } from "@/lib/review";
 import { SUBJECT_COLOR, type RankedSubject } from "@/lib/subjects";
 import { koreanError } from "@/lib/supabase";
 import { useReview } from "@/lib/useReview";
@@ -49,13 +49,13 @@ export default function ReviewPage() {
   if (!d) {
     return (
       <>
-        <SubHeader title="오늘의 복습" back="/workbooks" />
+        <SubHeader title="오늘의 오답" back="/workbooks" />
         {rv.error ? (
           <div className="px-5">
             <ErrorText>{rv.error}</ErrorText>
           </div>
         ) : (
-          <AppLoader label="복습 문제 고르는 중…" />
+          <AppLoader label="오답 문제 고르는 중…" />
         )}
       </>
     );
@@ -105,7 +105,7 @@ export default function ReviewPage() {
   // ── 풀이 중 ──
   if (session && idx < session.length) {
     const item = session[idx];
-    const unit = item.wb.units.find((u) => u.id === item.unit_id) ?? unitOf(item.wb, item.number);
+    const unit = unitOf(item.wb, item.number);
     // 쪽은 짐작하지 않고, 그 번호를 푼 날 적어 둔 쪽이 있으면 보여 준다
     const solved = d!.tasks.find(
       (t) => t.workbook_id === item.workbook_id && t.done && t.wb_from && t.wb_to && item.number >= t.wb_from && item.number <= t.wb_to && t.wb_page_to,
@@ -121,7 +121,7 @@ export default function ReviewPage() {
     return (
       <>
         <SubHeader
-          title="오늘의 복습"
+          title="오늘의 오답"
           back="/workbooks"
           right={
             <button onClick={() => setSession(null)} className="mr-3 text-[13px] font-semibold text-muted">
@@ -160,7 +160,7 @@ export default function ReviewPage() {
             {page && <p className="num mt-2 text-[16px] font-semibold text-muted">{page}</p>}
             <div className="mt-4 flex flex-wrap justify-center gap-1.5 text-[11px]">
               {item.lastCheck && <span className="rounded-full bg-accent-soft px-2 py-0.5 font-semibold text-accent">마지막 점검</span>}
-              {item.overdue >= 1 && <span className="rounded-full bg-warn-soft px-2 py-0.5 font-semibold text-warn">밀린 복습</span>}
+              {item.overdue >= 1 && <span className="rounded-full bg-warn-soft px-2 py-0.5 font-semibold text-warn">밀림</span>}
               {item.lapses >= 3 && (
                 <span className="rounded-full bg-danger-soft px-2 py-0.5 font-semibold text-danger">개념부터 다시 — 세 번 넘게 틀렸어요</span>
               )}
@@ -178,15 +178,15 @@ export default function ReviewPage() {
                     ? times > 0
                       ? item.step + 1 >= times
                         ? " — 끝! 이제 과제·알림에 안 나와요"
-                        : ` — ${item.step + 1}/${times}번째, ${baseInterval(item.step + 1, iv)}일 뒤에 한 번 더`
+                        : ` — ${item.step === 0 ? "오답" : `회독 ${item.step}`} 끝, ${baseInterval(item.step + 1, iv)}일 뒤 회독 ${item.step + 1}`
                       : item.step >= gradStep(iv)
                         ? item.streak >= 1
-                          ? " — 졸업! 이제 안 나와요"
-                          : " — 한 번 더 맞히면 졸업이에요"
+                          ? " — 끝! 이제 안 나와요"
+                          : " — 한 번 더 맞히면 끝이에요"
                         : " — 다음 간격이 길어져요"
                     : phase.result === "tri"
                       ? " — 같은 간격으로 한 번 더"
-                      : ` — 처음(${iv[0]}일)부터 다시`}
+                      : ` — 오답부터 다시(${iv[0]}일 뒤)`}
                 </p>
                 <p className="mt-1 text-muted">
                   단원: {unit?.name ?? "—"}
@@ -265,10 +265,10 @@ export default function ReviewPage() {
   return (
     <>
       <SubHeader
-        title="오늘의 복습"
+        title="오늘의 오답"
         back="/workbooks"
         right={
-          <Link href="/review/settings" aria-label="복습 설정" className="mr-2 grid size-10 place-items-center rounded-full text-muted">
+          <Link href="/review/settings" aria-label="오답 설정" className="mr-2 grid size-10 place-items-center rounded-full text-muted">
             <Settings2 size={19} />
           </Link>
         }
@@ -276,13 +276,13 @@ export default function ReviewPage() {
       <div className="space-y-4 px-5 pb-10 pt-1">
         {rv.missing && (
           <Card>
-            <p className="text-[13px] text-muted">복습은 데이터베이스 업데이트(13-workbooks)가 필요해요.</p>
+            <p className="text-[13px] text-muted">오답은 데이터베이스 업데이트(13-workbooks)가 필요해요.</p>
           </Card>
         )}
         {onlyWb && (
           <div className="flex items-center gap-2 rounded-2xl bg-surface-2 px-4 py-3">
             <BookOpen size={16} className="shrink-0 text-muted" />
-            <p className="min-w-0 flex-1 truncate text-[14px] font-semibold">「{onlyWb.title}」 오답 복습</p>
+            <p className="min-w-0 flex-1 truncate text-[14px] font-semibold">「{onlyWb.title}」 오답</p>
             <button
               onClick={() => {
                 window.history.replaceState(null, "", window.location.pathname);
@@ -299,12 +299,12 @@ export default function ReviewPage() {
             <div className="mx-auto grid size-12 place-items-center rounded-full bg-live-soft text-live">
               <Check size={26} strokeWidth={3} />
             </div>
-            <p className="mt-2 text-[17px] font-bold">복습 {session.length}문제 끝!</p>
+            <p className="mt-2 text-[17px] font-bold">오답 {session.length}문제 끝!</p>
             <p className="num mt-1 text-[14px] text-muted">
               ○ {tally.o} · △ {tally.tri} · × {tally.x}
             </p>
             <p className="mt-1 text-[12px] text-faint">맞힌 문제는 간격이 길어지고, 틀린 문제는 내일 다시 나와요.</p>
-            {doneTasks > 0 && <p className="mt-1 text-[12px] font-semibold text-live">플래너의 「오답 복습」 과제 {doneTasks}개를 완료로 표시했어요</p>}
+            {doneTasks > 0 && <p className="mt-1 text-[12px] font-semibold text-live">플래너의 「오답」 과제 {doneTasks}개를 완료로 표시했어요</p>}
           </Card>
         )}
 
@@ -314,14 +314,14 @@ export default function ReviewPage() {
               마지막 점검 · {d.exam.name} D-{d.exam.day - d.today}
             </p>
             <p className="mt-1 text-[12px] leading-relaxed text-muted">
-              시험 14일 전부터는 복습 중인 문제를 날짜와 상관없이 한 번씩 모두 다시 풀어요. 아직 안 나온 것부터 먼저 나와요.
+              시험 14일 전부터는 남은 오답·회독 문제를 날짜와 상관없이 한 번씩 모두 다시 풀어요. 아직 안 나온 것부터 먼저 나와요.
             </p>
           </Card>
         )}
         {q.catchUp && (
           <Card className="border-warn">
             <p className="flex items-center gap-1.5 text-[14px] font-bold text-warn">
-              <TriangleAlert size={16} /> 밀린 복습이 많아요 ({q.dueTotal}문제)
+              <TriangleAlert size={16} /> 밀린 오답이 많아요 ({q.dueTotal}문제)
             </p>
             <p className="mt-1 text-[12px] leading-relaxed text-muted">
               하루 {d.settings.daily_minutes}분씩 하면 며칠 걸려요. 오래 밀린 것부터 나오니 오늘 몫만 하면 돼요. 며칠 동안 새 진도를 줄이면 더 빨리 따라잡아요.
@@ -346,7 +346,7 @@ export default function ReviewPage() {
         )}
 
         <Card>
-          <p className="text-[13px] font-semibold text-muted">{finished ? "남은 오늘의 복습" : "오늘 풀 문제"}</p>
+          <p className="text-[13px] font-semibold text-muted">{finished ? "남은 오늘의 오답" : "오늘 풀 문제"}</p>
           <p className="num mt-0.5 text-[28px] font-bold leading-tight">
             {q.count}문제 <span className="text-[14px] font-semibold text-muted">· 약 {Math.max(q.count ? 1 : 0, Math.round(q.estSec / 60))}분</span>
           </p>
@@ -369,7 +369,7 @@ export default function ReviewPage() {
                 ))}
               </ul>
               <button onClick={() => start(null)} className="mt-3 h-14 w-full rounded-2xl bg-accent text-[16px] font-bold text-bg">
-                {q.bySubject.length > 1 ? "과목 순서대로 모두 풀기" : "복습 시작"}
+                {q.bySubject.length > 1 ? "과목 순서대로 모두 풀기" : "오답 시작"}
               </button>
             </>
           ) : (
@@ -380,10 +380,9 @@ export default function ReviewPage() {
         </Card>
         {error && <ErrorText>{error}</ErrorText>}
         <p className="text-center text-[11px] leading-relaxed text-faint">
-          ○ 막힘 없이 맞힘 → 간격이 길어져요({intervalsText(d.settings.intervals)} …), 마지막 간격에서 두 번 연속 ○면 졸업.
-          <br />△ 애매 → 같은 간격 한 번 더 · × 틀림 → {d.settings.intervals[0]}일부터 다시 ·{" "}
+          ○ 맞힘 → {d.settings.review_times === 1 ? "끝" : "다음 회독으로"} · △ 애매 → 같은 날짜 간격으로 한 번 더 · × 틀림 → 오답부터 다시 ·{" "}
           <Link href="/review/settings" className="underline">
-            주기 바꾸기
+            오답·회독 정하기
           </Link>
         </p>
       </div>

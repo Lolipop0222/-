@@ -81,7 +81,7 @@ export default function MePage() {
         <Card flush className="[&>*+*]:border-t [&>*+*]:border-line">
           <ListRow icon={<ThemeIcon slot="stats" size={20} />} label="공부 통계" href="/stats" />
           <ListRow icon={<ThemeIcon slot="planner" size={20} />} label="플래너" href="/planner" />
-          <ListRow icon={<BookOpen size={20} />} label="문제집·복습" href="/workbooks" />
+          <ListRow icon={<BookOpen size={20} />} label="문제집·오답" href="/workbooks" />
           <ListRow icon={<ThemeIcon slot="track" size={20} />} label="학년·반·계열" value={`${profile.grade}학년 ${profile.class_no}반${profile.grade === 2 ? ` · ${profile.track ?? "계열 고르기"}` : ""}`} href="/me/track" />
           <ListRow icon={<ThemeIcon slot="groups" size={20} />} label="스터디그룹" href="/groups" />
           <ListRow icon={<ThemeIcon slot="theme" size={20} />} label="테마" value={themeLabel} href="/me/theme" />

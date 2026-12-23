@@ -51,9 +51,9 @@ function ResultBar({ t, label }: { t: Tally; label: string }) {
   );
 }
 
-/** 회독별 / 복습 회차별 정답률 */
+/** 문제집 회독별 / 오답·회독별 정답률 */
 export function RoundChart({ rows, kind, iv }: { rows: RoundRow[]; kind: "pass" | "review"; iv: number[] }) {
-  const name = (r: number) => (kind === "pass" ? `${r}회독` : `${r}회차`);
+  const name = (r: number) => (kind === "pass" ? `${r}회독` : r === 1 ? "오답" : `회독 ${r - 1}`);
   const shown = kind === "review" ? rows.slice(0, 8) : rows;
   return (
     <div className="space-y-2.5">
@@ -138,7 +138,7 @@ export function CauseChart({ causes }: { causes: CauseRow[] }) {
       {causes
         .filter((c) => c.n > 0 || c.key !== "none")
         .map((c) => (
-          <div key={c.key} title={`${c.label} ${c.n}번${c.items ? ` · 복습 문제 ${c.items}개 중 ${c.again}개 다시 틀림` : ""}`}>
+          <div key={c.key} title={`${c.label} ${c.n}번${c.items ? ` · 틀린 문제 ${c.items}개 중 ${c.again}개 또 틀림` : ""}`}>
             <div className="mb-0.5 flex items-baseline gap-2 text-[12px]">
               <span className={`min-w-0 flex-1 truncate ${c.key === "none" ? "text-muted" : "font-semibold"}`}>{c.label}</span>
               {c.items > 0 && <span className="shrink-0 text-[11px] text-faint">다시 틀림 {Math.round((c.again / c.items) * 100)}%</span>}
@@ -260,13 +260,13 @@ export function WeekTrend({ weeks }: { weeks: WeekRow[] }) {
   );
 }
 
-/** 복습 깔때기 — 틀린 문제 → 다시 풀어 봄 → 복습에서 맞힘 → 졸업 */
+/** 오답 깔때기 — 틀린 문제 → 다시 풀어 봄 → 맞힘 → 끝 */
 export function Funnel({ f }: { f: Analysis["funnel"] }) {
   const steps = [
-    { label: "복습으로 간 문제", n: f.wrong },
+    { label: "틀린 문제", n: f.wrong },
     { label: "한 번 이상 다시 풂", n: f.reviewed },
-    { label: "복습에서 ○를 받음", n: f.fixed },
-    { label: "졸업 (완전히 익힘)", n: f.graduated },
+    { label: "다시 풀어 맞힘", n: f.fixed },
+    { label: "끝", n: f.graduated },
   ];
   const max = Math.max(1, f.wrong);
   return (
@@ -310,7 +310,7 @@ export function HardList({ rows, showBook }: { rows: HardRow[]; showBook: boolea
             <span
               className={`shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${h.item.state === "graduated" ? "bg-live-soft text-live" : h.item.lapses >= 3 ? "bg-danger-soft text-danger" : "bg-surface-2 text-muted"}`}
             >
-              {h.item.state === "graduated" ? "졸업" : h.item.state === "suspended" ? "뺌" : h.item.lapses >= 3 ? "개념부터" : "복습 중"}
+              {h.item.state === "graduated" ? "끝" : h.item.state === "suspended" ? "뺌" : h.item.lapses >= 3 ? "개념부터" : "남음"}
             </span>
           )}
         </li>

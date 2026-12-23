@@ -173,7 +173,7 @@ export default function WorkbooksPage() {
             <Link href="/review" className="block">
               <Card className="flex items-center gap-3">
                 <div className="min-w-0 flex-1">
-                  <p className="text-[13px] font-semibold text-muted">오늘의 복습</p>
+                  <p className="text-[13px] font-semibold text-muted">오늘의 오답</p>
                   <p className="num mt-0.5 text-[24px] font-bold leading-tight">
                     {q.count}문제 <span className="text-[14px] font-semibold text-muted">· 약 {Math.max(q.count ? 1 : 0, Math.round(q.estSec / 60))}분</span>
                   </p>
@@ -198,7 +198,7 @@ export default function WorkbooksPage() {
             {d.ungraded.length > 0 && (
               <Card>
                 <p className="mb-1 text-[14px] font-bold">채점할 분량</p>
-                <p className="mb-2 text-[12px] text-muted">채점해야 틀린 문제가 복습으로 들어가요. 7일이 지나면 목록에서 빠져요.</p>
+                <p className="mb-2 text-[12px] text-muted">채점해야 틀린 문제가 오답으로 들어가요. 7일이 지나면 목록에서 빠져요.</p>
                 <ul className="divide-y divide-line">
                   {d.ungraded.map((t) => {
                     const wb = d.wbs.get(t.workbook_id)!;
@@ -257,8 +257,8 @@ export default function WorkbooksPage() {
                           <span>{progText}</span>
                           {(live > 0 || grad > 0) && (
                             <span>
-                              · 복습 {live}
-                              {grad ? ` · 졸업 ${grad}` : ""}
+                              · 오답 {live}
+                              {grad ? ` · 끝 ${grad}` : ""}
                             </span>
                           )}
                           {todayT && <span className="text-accent">· 오늘 {planText(planOf(wb, todayT, d.tasks), todayT.wb_mode, wb)}</span>}
@@ -314,7 +314,7 @@ export default function WorkbooksPage() {
             )}
 
             <Link href="/review/settings" className="flex items-center justify-center gap-1.5 py-2 text-[13px] font-semibold text-muted">
-              <Settings2 size={15} /> 복습 설정 (하루 시간·알림·목표 시험)
+              <Settings2 size={15} /> 오답 설정 (회독·알림·목표 시험)
             </Link>
           </>
         )}

@@ -131,6 +131,11 @@ alter table review_attempts drop constraint if exists review_attempts_number_che
 alter table review_attempts add constraint review_attempts_number_check check (number between 1 and 300999);
 -- 오답 정리 (2026-12-23): 첫 풀이에서 틀린 문제를 고쳤다고 표시한 때. 복습 일정과는 따로
 alter table review_attempts add column if not exists fixed_at timestamptz;
+-- 문제집 몇 회독에 푼 것인지 (2026-12-23, 사용자: "회독을 한 적도 없는데 회독은 왜 되어 있어?")
+-- 같은 회독에 같은 문제를 다시 채점하면 앱이 앞 채점을 바꾼다 — 예전엔 같은 문제를 두 번 채점하면 2회독으로 잡혔다
+alter table review_attempts add column if not exists round smallint;
+alter table review_attempts drop constraint if exists review_attempts_round_check;
+alter table review_attempts add constraint review_attempts_round_check check (round is null or round between 1 and 20);
 
 create table if not exists review_settings (
   user_id       uuid primary key default auth.uid() references profiles (id) on delete cascade,
@@ -229,7 +234,7 @@ begin
     -- 고칠 수 있는 건 오답 정리(fixed_at)·원인뿐 (item_id는 복습 항목을 지울 때 FK가 비운다). 날짜·결과는 그대로
     new.user_id := old.user_id; new.workbook_id := old.workbook_id; new.number := old.number;
     new.kind := old.kind; new.result := old.result; new.day := old.day; new.at := old.at;
-    new.step := old.step; new.duration_sec := old.duration_sec;
+    new.step := old.step; new.duration_sec := old.duration_sec; new.round := old.round;
     return new;
   end if;
   new.day := (now() at time zone 'Asia/Seoul')::date;
@@ -414,7 +419,7 @@ begin
     exit when (select count(*) from tasks where user_id = me and task_date = p_date) >= 30;
     begin
       insert into tasks (task_date, title, workbook_id, wb_mode, wb_amount)
-      values (p_date, left(w.title, 52) || ' 오답 복습', w.id, 'review', 1);
+      values (p_date, left(w.title, 52) || ' 오답', w.id, 'review', 1);
       made := made + 1;
     exception when others then
       exit;
@@ -436,3 +441,10 @@ where i.state = 'active'
     where a.user_id = i.user_id and a.workbook_id = i.workbook_id and a.number = i.number and a.kind = 'first'
     order by a.id desc limit 1
   ) is not null;
+
+-- 같은 분량을 다시 채점해서 생긴 가짜 「또 틀림」(lapses) 지우기 (2026-12-23) — 아직 1회독인 문제집에서,
+-- 다시 풀어서 틀린 적이 없는 문제만. 여러 번 실행해도 같다
+update review_items i set lapses = 0
+where i.lapses > 0
+  and exists (select 1 from workbooks w where w.id = i.workbook_id and w.round = 1)
+  and not exists (select 1 from review_attempts a where a.item_id = i.id and a.kind = 'review' and a.result <> 'o');

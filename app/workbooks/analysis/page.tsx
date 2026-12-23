@@ -10,6 +10,7 @@ import type { Attempt } from "@/lib/review";
 import { SUBJECT_COLOR } from "@/lib/subjects";
 import { koreanError } from "@/lib/supabase";
 import { useReview } from "@/lib/useReview";
+import { isRealUnit } from "@/lib/workbooks";
 import { CAUSE_TIP, analyze, loadAllAttempts, okRate, tallyN } from "@/lib/wbAnalysis";
 
 /**
@@ -68,7 +69,7 @@ export default function WorkbookAnalysisPage() {
   const showBook = !sel;
   const firstRate = okRate(a.firstTally);
   const reviewRate = okRate(a.reviewTally);
-  const topUnit = a.units.find((u) => tallyN(u.t) >= 3 && u.rate > 0);
+  const topUnit = a.units.find((u) => isRealUnit(u) && tallyN(u.t) >= 3 && u.rate > 0);
   const topCause = [...a.causes].filter((c) => c.key !== "none" && c.n > 0).sort((x, y) => y.n - x.n)[0];
   const passes = a.passes;
   const lastPass = passes[passes.length - 1];
@@ -108,8 +109,8 @@ export default function WorkbookAnalysisPage() {
             <div className="grid grid-cols-2 gap-2">
               <Tile label="채점한 문제" value={`${a.problems}`} unit="문제" />
               <Tile label="첫 풀이 정답률" value={firstRate === null ? "–" : `${Math.round(firstRate * 100)}`} unit="%" />
-              <Tile label="복습 정답률" value={reviewRate === null ? "–" : `${Math.round(reviewRate * 100)}`} unit="%" sub={tallyN(a.reviewTally) ? `${tallyN(a.reviewTally)}번 다시 풂` : "아직 복습 전"} />
-              <Tile label="졸업한 문제" value={`${a.graduated}`} unit="문제" sub={`복습 중 ${a.active}`} />
+              <Tile label="오답 정답률" value={reviewRate === null ? "–" : `${Math.round(reviewRate * 100)}`} unit="%" sub={tallyN(a.reviewTally) ? `${tallyN(a.reviewTally)}번 다시 풂` : "아직 오답 전"} />
+              <Tile label="끝낸 문제" value={`${a.graduated}`} unit="문제" sub={`남은 문제 ${a.active}`} />
             </div>
 
             {/* 한눈에 */}
@@ -141,7 +142,7 @@ export default function WorkbookAnalysisPage() {
 
             {/* 회독별 */}
             <Card>
-              <Head title="회독별 정답률" sub="문제집을 처음부터 다시 풀 때마다 첫 풀이 결과" />
+              <Head title="문제집 회독별 정답률" sub="문제집을 처음부터 다시 풀 때마다 첫 풀이 결과" />
               <RoundChart rows={passes} kind="pass" iv={iv} />
               {passes.length < 2 && (
                 <p className="mt-2 rounded-lg bg-surface-2 px-3 py-2 text-[12px] leading-relaxed text-muted">
@@ -153,13 +154,13 @@ export default function WorkbookAnalysisPage() {
               </div>
             </Card>
 
-            {/* 복습 회차별 */}
+            {/* 오답·회독별 */}
             <Card>
-              <Head title="복습 회차별 정답률" sub="틀린 문제를 1번째·2번째… 다시 풀었을 때" />
+              <Head title="오답·회독 정답률" sub="틀린 문제를 다시 풀었을 때 (오답 → 회독 1 → 회독 2…)" />
               {a.reviews.length ? (
                 <RoundChart rows={a.reviews} kind="review" iv={iv} />
               ) : (
-                <p className="text-[12px] text-faint">아직 복습한 문제가 없어요. 「오늘의 복습」을 풀면 쌓여요.</p>
+                <p className="text-[12px] text-faint">아직 오답한 문제가 없어요. 「오답 정리」를 하면 쌓여요.</p>
               )}
             </Card>
 
@@ -167,6 +168,9 @@ export default function WorkbookAnalysisPage() {
             <Card>
               <Head title="단원별 오답률" sub="첫 풀이에서 × · △였던 비율, 높은 순" />
               <UnitChart units={a.units} showBook={showBook} />
+              {!a.units.some(isRealUnit) && (
+                <p className="mt-2 rounded-lg bg-surface-2 px-3 py-2 text-[12px] leading-relaxed text-muted">문제집 고치기에서 「단원 나누기」를 하면 단원마다 따로 보여요. 이미 채점한 문제도 단원으로 나뉘어요.</p>
+              )}
               <div className="mt-3 flex gap-3 text-[11px] text-muted">
                 <span className="flex items-center gap-1">
                   <span className="size-2.5 rounded-sm bg-danger" />× 실패
@@ -179,7 +183,7 @@ export default function WorkbookAnalysisPage() {
 
             {/* 원인 */}
             <Card>
-              <Head title="틀린 이유" sub="△·×에 고른 원인 (첫 풀이 + 복습)" />
+              <Head title="틀린 이유" sub="△·×에 고른 원인 (첫 풀이 + 오답)" />
               <CauseChart causes={a.causes} />
               {topCause && (
                 <p className="mt-3 rounded-lg bg-accent-soft px-3 py-2 text-[12px] leading-relaxed">
@@ -204,7 +208,7 @@ export default function WorkbookAnalysisPage() {
 
             {/* 깔때기 */}
             <Card>
-              <Head title="복습이 어디까지 갔나" sub="틀린 문제가 졸업하기까지" />
+              <Head title="오답이 어디까지 갔나" sub="틀린 문제가 끝나기까지" />
               <Funnel f={a.funnel} />
             </Card>
 

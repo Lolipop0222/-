@@ -60,10 +60,10 @@ export function buildEvents(d: ReviewData, now: number, routines: WbRoutine[] = 
       .map(([sub, n]) => `${sub} ${n}`)
       .join(" · ");
     const bookLine = books.length ? ` · 문제집 ${books.map((b) => `「${b.title}」`).join(" ")}` : "";
-    out.push({ at: at(f.day, time), id: idOf(KIND.daily, day), title: `오늘 복습 ${f.count}문제 · 약 ${Math.max(1, f.minutes)}분`, text: (by ? `${by} — 해설 없이 다시 풀어 봐요` : "해설 없이 다시 풀어 봐요") + bookLine, path: "/review" });
+    out.push({ at: at(f.day, time), id: idOf(KIND.daily, day), title: `오늘 오답 ${f.count}문제 · 약 ${Math.max(1, f.minutes)}분`, text: (by ? `${by} — 해설 없이 다시 풀어 봐요` : "해설 없이 다시 풀어 봐요") + bookLine, path: "/planner" });
     // 3시간 뒤 한 번 더 (그날 안에서만). 끝내면 앱이 남은 수를 다시 보내 이 알림이 빠진다
     const r = at(f.day, time, 180);
-    if (r < at(f.day, "23:59")) out.push({ at: r, id: idOf(KIND.remind, day), title: `복습 ${f.count}문제가 남았어요`, text: "오늘 몫만 하면 돼요. 내일로 밀리면 간격이 꼬여요.", path: "/review" });
+    if (r < at(f.day, "23:59")) out.push({ at: r, id: idOf(KIND.remind, day), title: `오답 ${f.count}문제가 남았어요`, text: "오늘 몫만 하면 돼요. 못 하면 내일 과제로 넘어가요.", path: "/planner" });
   });
   for (const t of d.ungraded) {
     const day = ymdToDay(t.task_date) + UNGRADED_DAYS;
@@ -73,7 +73,7 @@ export function buildEvents(d: ReviewData, now: number, routines: WbRoutine[] = 
       at: at(dayToYmd(day), time, 1),
       id: idOf(KIND.ungraded, day),
       title: `채점 안 한 분량이 있어요`,
-      text: `「${wb?.title ?? "문제집"}」 ${t.task_date.slice(5).replace("-", "/")} 분량 — 오늘 채점하지 않으면 틀린 문제가 복습에 안 들어가요.`,
+      text: `「${wb?.title ?? "문제집"}」 ${t.task_date.slice(5).replace("-", "/")} 분량 — 오늘 채점하지 않으면 틀린 문제가 오답에 안 들어가요.`,
       path: "/workbooks",
     });
   }
@@ -81,7 +81,7 @@ export function buildEvents(d: ReviewData, now: number, routines: WbRoutine[] = 
     const day = d.exam.day - LAST_CHECK_DAYS;
     const live = d.items.filter((i) => i.state === "active").length;
     if (day >= d.today && live > 0)
-      out.push({ at: at(dayToYmd(day), time, 2), id: idOf(KIND.lastCheck, day), title: `${d.exam.name} D-${LAST_CHECK_DAYS} · 마지막 점검 시작`, text: `복습 중인 ${live}문제를 시험 전까지 한 번씩 모두 다시 풀어요.`, path: "/review" });
+      out.push({ at: at(dayToYmd(day), time, 2), id: idOf(KIND.lastCheck, day), title: `${d.exam.name} D-${LAST_CHECK_DAYS} · 마지막 점검 시작`, text: `남은 오답·회독 ${live}문제를 시험 전까지 한 번씩 모두 다시 풀어요.`, path: "/review" });
   }
   // 일요일 밤 9시: 이번 주(월~지금) 요약
   const dow = new Date(d.today * 86_400_000).getUTCDay();
@@ -93,8 +93,8 @@ export function buildEvents(d: ReviewData, now: number, routines: WbRoutine[] = 
   out.push({
     at: at(dayToYmd(sunday), "21:00"),
     id: idOf(KIND.weekly, sunday),
-    title: "이번 주 복습",
-    text: week.length ? `${week.length}문제 다시 풂 · ○ ${Math.round((ok / week.length) * 100)}% · 졸업 ${grad}문제. 다음 주도 하루 ${s.daily_minutes}분!` : "이번 주엔 복습을 안 했어요. 다음 주엔 하루 몇 문제만이라도!",
+    title: "이번 주 오답",
+    text: week.length ? `${week.length}문제 다시 풂 · ○ ${Math.round((ok / week.length) * 100)}% · 끝낸 문제 ${grad}개. 다음 주도 화이팅!` : "이번 주엔 오답을 안 했어요. 다음 주엔 하루 몇 문제만이라도!",
     path: "/workbooks",
   });
   return out.filter((e) => e.at > now + 30_000).sort((a, b) => a.at - b.at);

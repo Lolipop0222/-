@@ -10,7 +10,7 @@ const LIMIT: Record<WbMode, number> = { problems: 300, pages: 50, review: 1 };
 const MODES: { m: WbMode; label: string }[] = [
   { m: "problems", label: "문제" },
   { m: "pages", label: "쪽" },
-  { m: "review", label: "오답 복습" },
+  { m: "review", label: "오답" },
 ];
 
 /**
@@ -103,7 +103,7 @@ export default function WbPicker({
             </>
           ) : (
             <p className="w-full text-[11px] leading-relaxed text-faint">
-              체크하면 이 문제집에서 틀린 문제(△·×)가 푼 날(1일차, 2일차…)별로 나와요. 고친 문제를 눌러 표시하고, 복습할 날이 된 문제는 카드로 다시 풀어요.
+              체크하면 이 문제집에서 틀린 문제(△·×)가 푼 날(1일차, 2일차…)별로 나와요. 다시 풀어서 맞힌 문제를 누르면 끝이에요. 오늘 틀린 문제도 바로 할 수 있어요.
             </p>
           )}
         </div>

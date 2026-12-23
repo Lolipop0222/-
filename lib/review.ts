@@ -49,7 +49,29 @@ export type ReviewItem = {
   created_at: string;
 };
 
-export type Attempt = { workbook_id: string; number: number; kind: "first" | "review"; result: Result; step: number | null; duration_sec: number | null; day: string; cause: Cause | null };
+export type Attempt = { workbook_id: string; number: number; kind: "first" | "review"; result: Result; step: number | null; duration_sec: number | null; day: string; cause: Cause | null; round?: number | null };
+
+/** 열이 없는 예전 DB(13 이전 버전)인지 */
+export const isMissingCol = (e: { code?: string } | null) => !!e && (e.code === "42703" || e.code === "PGRST204");
+
+/**
+ * 첫 풀이 정리 (2026-12-23, 사용자: "회독을 한 적도 없는데 회독은 왜 되어 있어?") — 같은 과제를 다시 채점하면 예전엔 첫 풀이가 한 번 더 쌓여
+ * 2회독처럼 보였다. 회독 = 기록에 적힌 round(없으면 그 문제집이 아직 1회독이면 1, 아니면 그 문제의 몇 번째 첫 풀이),
+ * 같은 회독 안에서 같은 문제를 또 채점했으면 마지막 것만 남긴다. 재풀이(kind review)는 그대로.
+ */
+export function cleanFirsts<T extends { workbook_id: string; number: number; kind: string; round?: number | null }>(list: T[], wbRound: (id: string) => number): (T & { round: number })[] {
+  const nth = new Map<string, number>();
+  const withRound = list.map((a) => {
+    if (a.kind !== "first") return { ...a, round: a.round ?? 1 };
+    const key = `${a.workbook_id}:${a.number}`;
+    const k = (nth.get(key) ?? 0) + 1;
+    nth.set(key, k);
+    return { ...a, round: a.round ?? (wbRound(a.workbook_id) <= 1 ? 1 : k) };
+  });
+  const last = new Map<string, number>();
+  withRound.forEach((a, i) => a.kind === "first" && last.set(`${a.workbook_id}:${a.number}:${a.round}`, i));
+  return withRound.filter((a, i) => a.kind !== "first" || last.get(`${a.workbook_id}:${a.number}:${a.round}`) === i);
+}
 
 export type ReviewSettings = { daily_minutes: number; notify: boolean; notify_time: string; exam_school: boolean; exam_suneung: boolean; intervals: number[]; review_times: number };
 /** 설계서 간격 1·7·21일 */
@@ -286,7 +308,7 @@ export function buildQueue(items: ReviewItem[], wbs: Map<string, Workbook>, toda
 /** 같은 묶음(topic_tag, 없으면 단원)이 연달아 나오지 않게 — 설계서 6절 */
 export function interleave(items: QueueItem[]): QueueItem[] {
   const keyOf = (q: QueueItem) => {
-    const u = q.wb.units.find((x) => x.id === q.unit_id) ?? q.wb.units.find((x) => q.number >= x.problem_from && q.number <= x.problem_to);
+    const u = q.wb.units.find((x) => q.number >= x.problem_from && q.number <= x.problem_to);
     return u?.topic_tag ? `t:${u.topic_tag}` : `u:${u?.id ?? q.workbook_id}`;
   };
   const groups = new Map<string, QueueItem[]>();
@@ -344,15 +366,13 @@ export async function loadItems(): Promise<ReviewItem[]> {
   return out;
 }
 
+const ATTEMPT_COLS = "workbook_id, number, kind, result, step, duration_sec, day, cause";
 export async function loadAttempts(sinceYmd: string): Promise<Attempt[]> {
-  const { data, error } = await supabase()
-    .from("review_attempts")
-    .select("workbook_id, number, kind, result, step, duration_sec, day, cause")
-    .gte("day", sinceYmd)
-    .order("id")
-    .limit(5000);
+  const q = (cols: string) => supabase().from("review_attempts").select(cols).gte("day", sinceYmd).order("id").limit(5000);
+  let { data, error } = await q(`${ATTEMPT_COLS}, round`);
+  if (isMissingCol(error)) ({ data, error } = await q(ATTEMPT_COLS));
   if (error) throw error;
-  return (data ?? []) as Attempt[];
+  return (data ?? []) as unknown as Attempt[];
 }
 
 export async function loadSettings(): Promise<ReviewSettings> {
@@ -396,7 +416,7 @@ export type Graded = { number: number; result: Result; cause: Cause | null };
  * graded = 문제별 결과 (빈 배열이면 "채점은 나중에" — 범위만 남김)
  */
 export async function finishTask(
-  task: { id: string; workbook_id: string },
+  task: { id: string; workbook_id: string; wb_round?: number | null },
   wb: Workbook,
   range: { from: number | null; to: number | null; pageFrom: number | null; pageTo: number | null },
   graded: Graded[] | null,
@@ -415,32 +435,65 @@ export async function finishTask(
   }
   if (error) throw error;
   if (graded && graded.length) {
+    const round = task.wb_round ?? wb.round ?? 1;
     const unitFor = (n: number) => wb.units.find((u) => n >= u.problem_from && n <= u.problem_to)?.id ?? null;
-    const have = new Set(existing.filter((i) => i.workbook_id === wb.id).map((i) => i.number));
+    // 같은 회독에 이미 채점한 문제를 다시 채점(체크를 풀었다가 다시, 같은 분량을 두 번 기록) → 앞 채점을 바꾼다 (2026-12-23)
+    const old = await loadFirsts(wb, graded[0].number, graded[graded.length - 1].number, round);
+    const prevWrong = new Set([...old.values()].filter((r) => r.result !== "o").map((r) => r.number));
+    const same = (g: Graded) => {
+      const p = old.get(g.number);
+      return !!p && p.result === g.result && (g.result === "o" || p.cause === g.cause);
+    };
+    const changed = graded.filter((g) => old.has(g.number) && !same(g)).map((g) => old.get(g.number)!.id);
+    for (let i = 0; i < changed.length; i += 200) {
+      const r = await sb.from("review_attempts").delete().in("id", changed.slice(i, i + 200));
+      if (r.error) throw r.error;
+    }
+    const mine = existing.filter((i) => i.workbook_id === wb.id);
+    const byNo = new Map(mine.map((i) => [i.number, i]));
     const items = graded
-      .filter((g) => g.result !== "o" && !have.has(g.number))
+      .filter((g) => g.result !== "o" && !byNo.has(g.number))
       .map((g) => ({ workbook_id: wb.id, number: g.number, unit_id: unitFor(g.number), step: 0, ivl: iv[0], due: firstDue(today, exam, iv), first_result: g.result, cause: g.cause }));
     if (items.length) {
       const r = await sb.from("review_items").insert(items);
       if (r.error) throw r.error;
     }
-    // 이미 복습 항목이 있는 문제를 다시 틀림(2회독 등) → 졸업했거나 쉬던 것도 1단계부터 다시
-    const again = graded.filter((g) => g.result !== "o" && have.has(g.number));
-    for (const g of again) {
-      const it = existing.find((i) => i.workbook_id === wb.id && i.number === g.number)!;
-      const r = await sb
-        .from("review_items")
-        .update({ state: "active", step: 0, streak: 0, ivl: iv[0], due: firstDue(today, exam, iv), lapses: Math.min(1000, it.lapses + 1), ...(g.cause ? { cause: g.cause } : {}) })
-        .eq("id", it.id);
+    for (const g of graded) {
+      const it = byNo.get(g.number);
+      if (!it || same(g)) continue; // 채점이 그대로면 오답도 그대로
+      let r;
+      if (prevWrong.has(g.number) && it.step === 0 && !it.last_reviewed) {
+        // 아직 오답 전인 문제의 채점을 고친 것: 틀림 → 틀림은 표시만 바꾸고, 틀림 → ○는 오답 목록에서 뺀다
+        if (g.result !== "o") r = await sb.from("review_items").update({ first_result: g.result, ...(g.cause ? { cause: g.cause } : {}) }).eq("id", it.id);
+        else r = await sb.from("review_items").delete().eq("id", it.id);
+      } else if (g.result !== "o") {
+        // 이미 오답 목록에 있던 문제를 새로 또 틀림(문제집 회독 등) → 끝냈거나 쉬던 것도 오답부터 다시
+        r = await sb
+          .from("review_items")
+          .update({ state: "active", step: 0, streak: 0, ivl: iv[0], due: firstDue(today, exam, iv), last_reviewed: null, lapses: Math.min(1000, it.lapses + 1), first_result: g.result, ...(g.cause ? { cause: g.cause } : {}) })
+          .eq("id", it.id);
+      } else continue;
       if (r.error) throw r.error;
     }
-    const attempts = graded.map((g) => ({ workbook_id: wb.id, number: g.number, kind: "first", result: g.result, cause: g.result === "o" ? null : g.cause }));
+    const attempts = graded.filter((g) => !same(g)).map((g) => ({ workbook_id: wb.id, number: g.number, kind: "first", result: g.result, cause: g.result === "o" ? null : g.cause, round }));
     for (let i = 0; i < attempts.length; i += 300) {
-      const r = await sb.from("review_attempts").insert(attempts.slice(i, i + 300));
+      let r = await sb.from("review_attempts").insert(attempts.slice(i, i + 300));
+      if (isMissingCol(r.error)) r = await sb.from("review_attempts").insert(attempts.slice(i, i + 300).map(({ round: _r, ...x }) => (void _r, x)));
       if (r.error) throw r.error;
     }
   }
   notifyWorkbooks();
+}
+
+/** 이번 회독에 이미 채점한 첫 풀이 (문제마다 마지막 것). 회독 열이 비어 있으면 아직 1회독인 문제집에서만 같은 회독으로 본다 */
+async function loadFirsts(wb: Workbook, from: number, to: number, round: number) {
+  type Row = { id: number; number: number; result: Result; cause: Cause | null; round?: number | null };
+  const q = (cols: string) => supabase().from("review_attempts").select(cols).eq("workbook_id", wb.id).eq("kind", "first").gte("number", from).lte("number", to).order("id");
+  let { data, error } = await q("id, number, result, cause, round");
+  if (isMissingCol(error)) ({ data, error } = await q("id, number, result, cause"));
+  if (error) throw error;
+  const rows = ((data ?? []) as unknown as Row[]).filter((r) => (r.round ?? ((wb.round ?? 1) <= 1 ? 1 : null)) === round);
+  return new Map(rows.map((r) => [r.number, r]));
 }
 
 /** 끝낸 과제를 다시 안 끝낸 것으로 (채점한 것은 범위를 남겨 둔다) */
@@ -506,7 +559,7 @@ export async function setItemCause(id: string, cause: Cause | null): Promise<voi
 // 고침 = 그 문제를 ○로 다시 푼 것(복습 카드 ○와 같음) → 정해 둔 횟수(review_times, 기본 1)를 채우면 끝(graduated)이라
 // 과제·알림에서 빠지고, 아직이면 다음 간격 뒤에 다시 나온다. 첫 풀이 기록은 푼 날(N일차)로 묶는 데만 쓴다.
 
-export type WbAttempt = { id: number; number: number; kind: "first" | "review"; result: Result; cause: Cause | null; day: string };
+export type WbAttempt = { id: number; number: number; kind: "first" | "review"; result: Result; cause: Cause | null; day: string; round?: number | null };
 export type FirstAttempt = WbAttempt;
 export type WrongDay = {
   day: string;
@@ -522,28 +575,32 @@ export type WrongDay = {
 /** 한 문제집의 풀이 기록 전부 (첫 풀이·재풀이) */
 export async function loadWbAttempts(wbId: string): Promise<WbAttempt[]> {
   const out: WbAttempt[] = [];
+  let withRound = true;
   for (let from = 0; from < 20000; from += 1000) {
     const { data, error } = await supabase()
       .from("review_attempts")
-      .select("id, number, kind, result, cause, day")
+      .select(withRound ? "id, number, kind, result, cause, day, round" : "id, number, kind, result, cause, day")
       .eq("workbook_id", wbId)
       .order("id")
       .range(from, from + 999);
+    if (isMissingCol(error) && withRound) {
+      withRound = false;
+      from -= 1000;
+      continue;
+    }
     if (error) throw error;
-    out.push(...((data ?? []) as WbAttempt[]));
+    out.push(...((data ?? []) as unknown as WbAttempt[]));
     if (!data || data.length < 1000) break;
   }
   return out;
 }
 
-/** 첫 풀이를 푼 날짜별로 묶기 (최근 날이 먼저). 회독 = 같은 문제의 몇 번째 첫 풀이 */
-export function wrongDays(list: WbAttempt[]): WrongDay[] {
-  const seen = new Map<number, number>();
+/** 첫 풀이를 푼 날짜별로 묶기 (최근 날이 먼저). 회독 = 문제집 회독(cleanFirsts), 같은 회독에 다시 채점한 건 마지막 것만 */
+export function wrongDays(list: WbAttempt[], wbRound = 1): WrongDay[] {
   const byDay = new Map<string, { round: number; all: WbAttempt[] }>();
-  for (const a of list) {
+  for (const a of cleanFirsts(list.map((x) => ({ ...x, workbook_id: "" })), () => wbRound)) {
     if (a.kind !== "first") continue;
-    const round = (seen.get(a.number) ?? 0) + 1;
-    seen.set(a.number, round);
+    const round = a.round;
     const g = byDay.get(a.day) ?? { round: 0, all: [] };
     g.round = Math.max(g.round, round);
     g.all.push(a);

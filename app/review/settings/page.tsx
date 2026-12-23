@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { Minus, Plus } from "lucide-react";
 import { AppLoader } from "@/components/BrandLoader";
 import { Card, ErrorText, SubHeader } from "@/components/ui";
 import { mdOf } from "@/lib/lectures";
@@ -9,10 +8,8 @@ import {
   DEFAULT_INTERVALS,
   DEFAULT_SETTINGS,
   applyReschedule,
-  baseInterval,
   capDays,
   intervalsText,
-  timesText,
   reschedule,
   saveSettings,
   type ReviewSettings,
@@ -23,16 +20,8 @@ import ReviewNotifyStatus from "@/components/workbooks/ReviewNotifyStatus";
 
 const MINUTES = [20, 30, 40, 60, 90, 120];
 
-const TIMES = [1, 2, 3, 0];
+const ROUNDS = [0, 1, 2, 3];
 
-/** 복습 주기 고르기 (2026-12-10 사용자: "복습 주기도 내가 설정해서 알림을 보낼 수 있도록") */
-const PRESETS: { name: string; sub: string; iv: number[] }[] = [
-  { name: "기본", sub: "설계서 값", iv: DEFAULT_INTERVALS },
-  { name: "촘촘히", sub: "자주 다시", iv: [1, 3, 7, 14, 30] },
-  { name: "에빙하우스", sub: "망각 곡선", iv: [1, 2, 4, 7, 15, 30] },
-  { name: "시험 직전", sub: "짧게", iv: [1, 2, 4, 7] },
-];
-const MAX_STEPS = 8;
 
 /** 복습 설정 — 하루 복습 시간, 복습 주기, 알림 시각, 목표 시험(내신·수능) */
 export default function ReviewSettingsPage() {
@@ -40,7 +29,7 @@ export default function ReviewSettingsPage() {
   const d = rv.data;
   return (
     <>
-      <SubHeader title="복습 설정" back="/review" />
+      <SubHeader title="오답 설정" back="/review" />
       <div className="px-5 pb-10 pt-1">{!d ? <AppLoader /> : <Form key={JSON.stringify(d.settings)} initial={d.settings} data={d} missing={rv.missing} />}</div>
     </>
   );
@@ -50,18 +39,27 @@ function Form({ initial, data, missing }: { initial: ReviewSettings; data: NonNu
   const [s, setS] = useState<ReviewSettings>(initial);
   // 복습 주기는 글자로 고치다가 저장할 때 숫자로
   const [ivText, setIvText] = useState<string[]>(initial.intervals.map(String));
-  const [redo, setRedo] = useState(true);
   const [note, setNote] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const ivNums = ivText.map((t) => Number(t));
-  const ivError = ivText.some((t) => t === "" || !Number.isInteger(Number(t)) || Number(t) < 1 || Number(t) > 365)
+  // 보이는 단계 = 오답 + 회독 n번 (예전 설정 「끝까지」면 전부)
+  const stepsShown = s.review_times === 0 ? ivText : ivText.slice(0, s.review_times);
+  const ivNums = stepsShown.map((t) => Number(t));
+  const cum = ivNums.map((_, i) => ivNums.slice(0, i + 1).reduce((x, y) => x + y, 0));
+  function pickRounds(n: number) {
+    const need = n + 1;
+    const list = [...ivText];
+    while (list.length < need) list.push(String(Math.max(DEFAULT_INTERVALS[list.length] ?? 0, Math.min(365, (Number(list[list.length - 1]) || 7) * 2))));
+    setIv(list.slice(0, Math.max(need, 1)));
+    set({ review_times: need });
+  }
+  const ivError = stepsShown.some((t) => t === "" || !Number.isInteger(Number(t)) || Number(t) < 1 || Number(t) > 365)
     ? "간격은 1~365일로 적어 주세요"
     : ivNums.some((n, i) => i > 0 && n <= ivNums[i - 1])
-      ? "뒤 단계일수록 간격이 길어야 해요"
+      ? "회독은 앞 단계보다 날짜가 길어야 해요"
       : null;
-  const ivChanged = !ivError && ivNums.join(",") !== initial.intervals.join(",");
+  const ivChanged = !ivError && ivNums.join(",") !== initial.intervals.slice(0, ivNums.length).join(",");
   const dirty = JSON.stringify(s) !== JSON.stringify(initial) || ivChanged;
   const setIv = (list: string[]) => {
     setIvText(list);
@@ -81,11 +79,11 @@ function Form({ initial, data, missing }: { initial: ReviewSettings; data: NonNu
     setBusy(true);
     setError(null);
     try {
-      const ivSaved = await saveSettings({ ...s, intervals: ivError ? initial.intervals : ivNums });
-      if (ivChanged && !ivSaved) setNote("복습 주기는 데이터베이스 업데이트(13-workbooks 다시 실행) 뒤에 저장돼요. 다른 설정은 저장했어요.");
-      else if (ivChanged && redo && moves.length) {
+      const ivSaved = await saveSettings({ ...s, intervals: ivChanged ? ivNums : initial.intervals });
+      if (ivChanged && !ivSaved) setNote("오답·회독 날짜는 데이터베이스 업데이트(13-workbooks 다시 실행) 뒤에 저장돼요. 다른 설정은 저장했어요.");
+      else if (ivChanged && moves.length) {
         await applyReschedule(moves);
-        setNote(`복습 중인 ${moves.length}문제의 날짜를 새 주기로 다시 잡았어요.`);
+        setNote(`기다리던 ${moves.length}문제의 날짜를 새로 잡았어요.`);
       }
       setSaved(true);
     } catch (e) {
@@ -100,10 +98,10 @@ function Form({ initial, data, missing }: { initial: ReviewSettings; data: NonNu
 
   return (
     <div className="space-y-4">
-      {missing && <ErrorText>복습 설정은 데이터베이스 업데이트(13-workbooks)가 필요해요.</ErrorText>}
+      {missing && <ErrorText>오답 설정은 데이터베이스 업데이트(13-workbooks)가 필요해요.</ErrorText>}
       <Card>
-        <p className="text-[14px] font-bold">하루 복습 시간</p>
-        <p className="mt-0.5 text-[12px] text-muted">오늘의 복습은 이 시간 안에 들어갈 만큼만 골라요. 넘치는 건 오래 밀린 것부터 내일로.</p>
+        <p className="text-[14px] font-bold">카드로 풀 때 하루 시간</p>
+        <p className="mt-0.5 text-[12px] text-muted">「오늘의 오답」 카드는 이 시간 안에 들어갈 만큼만 골라요. 넘치는 건 오래 밀린 것부터 내일로.</p>
         <div className="mt-3 grid grid-cols-6 gap-1.5">
           {MINUTES.map((m) => (
             <button
@@ -120,113 +118,58 @@ function Form({ initial, data, missing }: { initial: ReviewSettings; data: NonNu
       </Card>
 
       <Card>
-        <p className="text-[14px] font-bold">틀린 문제, 몇 번 다시 풀까요?</p>
+        <p className="text-[14px] font-bold">오답과 회독</p>
         <p className="mt-0.5 text-[12px] leading-relaxed text-muted">
-          오답 정리에서 「고쳤어요」를 누르거나 복습 카드에서 ○를 맞힐 때마다 한 번이에요. 이만큼 고치면 그 문제는 끝 — 플래너 과제와 알림에 다시 안 나와요. 또 틀리면(×) 처음부터 다시 세요.
+          틀린(△·×) 문제를 한 번 다시 푸는 게 <b className="text-text">오답</b>, 오답한 뒤 몇 번 더 푸는 게 <b className="text-text">회독</b>이에요. 다시 풀어서 맞히면 다음으로, 또 틀리면 오답부터 다시. 다 하면 과제·알림에서 빠져요.
         </p>
-        <div className="mt-3 grid grid-cols-4 gap-1.5">
-          {TIMES.map((t) => (
-            <button
-              type="button"
-              key={t}
-              aria-pressed={s.review_times === t}
-              onClick={() => set({ review_times: t })}
-              className={`h-10 rounded-xl text-[13px] font-semibold ${s.review_times === t ? "bg-accent text-bg" : "bg-surface-2 text-muted"}`}
-            >
-              {t === 1 ? "1번 (기본)" : t === 0 ? "끝까지" : timesText(t)}
-            </button>
-          ))}
-        </div>
-        <p className="mt-2 rounded-xl bg-surface-2 px-3 py-2 text-[12px] leading-relaxed text-muted">
-          {s.review_times === 0
-            ? "아래 주기를 끝까지 따라가요 — 마지막 단계에서 ○를 두 번 연속 맞혀야 끝나요."
-            : `틀린 날부터 ${(ivError ? initial.intervals : ivNums)
-                .slice(0, s.review_times)
-                .map((d, i, a) => `${a.slice(0, i + 1).reduce((x, y) => x + y, 0)}일 뒤`)
-                .join(" · ")}에 플래너에 「오답 복습」 과제가 생기고 알림이 와요 (맞혔을 때 기준).`}
-          {s.review_times > initial.review_times && initial.review_times > 0 ? " 이미 끝낸 문제는 다시 안 나와요." : ""}
-        </p>
-      </Card>
-
-      <Card>
-        <p className="text-[14px] font-bold">복습 주기</p>
-        <p className="mt-0.5 text-[12px] leading-relaxed text-muted">
-          틀린 문제가 며칠 뒤에 다시 나올지 정해요. ○를 맞히면 다음 단계로, △는 같은 단계, ×는 1단계로 돌아가요. 알림도 이 주기로 생기는 복습을 알려 줘요.
-        </p>
-        <div className="mt-3 grid grid-cols-4 gap-1.5">
-          {PRESETS.map((p) => {
-            const on = ivText.join(",") === p.iv.join(",");
-            return (
-              <button
-                type="button"
-                key={p.name}
-                aria-pressed={on}
-                onClick={() => setIv(p.iv.map(String))}
-                className={`rounded-xl px-1 py-2 text-center ${on ? "bg-accent text-bg" : "bg-surface-2 text-muted"}`}
-              >
-                <span className="block text-[13px] font-bold">{p.name}</span>
-                <span className="num block text-[10px] opacity-80">{p.iv.join("·")}</span>
-              </button>
-            );
-          })}
-        </div>
-        <ol className="mt-3 space-y-1.5">
-          {ivText.map((t, i) => (
+        <ol className="mt-3 space-y-2">
+          {stepsShown.map((t, i) => (
             <li key={i} className="flex items-center gap-2 text-[14px]">
-              <span className="w-12 shrink-0 text-[13px] font-semibold text-muted">{i + 1}단계</span>
+              <span className="w-14 shrink-0 text-[13px] font-semibold">{i === 0 ? "오답" : `회독 ${i}`}</span>
+              <span className="text-[13px] text-muted">{i === 0 ? "틀리고" : "앞 풀이"}</span>
               <input
-                aria-label={`${i + 1}단계 간격`}
+                aria-label={i === 0 ? "오답 날짜" : `회독 ${i} 날짜`}
                 inputMode="numeric"
                 value={t}
                 onChange={(e) => setIv(ivText.map((x, j) => (j === i ? e.target.value.replace(/\D/g, "").slice(0, 3) : x)))}
-                className="num h-10 w-16 rounded-lg border border-line bg-bg px-2 text-center text-[15px] outline-none focus:border-accent"
+                className="num h-10 w-14 rounded-lg border border-line bg-bg px-2 text-center text-[15px] outline-none focus:border-accent"
               />
-              <span className="text-muted">일 뒤</span>
-              <span className="flex-1" />
-              {ivText.length > 1 && (
-                <button
-                  type="button"
-                  aria-label={`${i + 1}단계 빼기`}
-                  onClick={() => setIv(ivText.filter((_, j) => j !== i))}
-                  className="grid size-8 place-items-center rounded-lg text-faint active:bg-surface-2"
-                >
-                  <Minus size={16} />
-                </button>
-              )}
+              <span className="text-[13px] text-muted">일 뒤</span>
             </li>
           ))}
         </ol>
-        {ivText.length < MAX_STEPS && (
-          <button
-            type="button"
-            onClick={() => setIv([...ivText, String(Math.min(365, (Number(ivText[ivText.length - 1]) || 1) * 2))])}
-            className="mt-2 flex h-9 w-full items-center justify-center gap-1 rounded-xl border border-dashed border-line text-[13px] font-semibold text-muted"
-          >
-            <Plus size={15} /> 단계 추가
-          </button>
-        )}
+        <p className="mt-3 text-[13px] font-semibold">오답한 뒤 회독</p>
+        <div className="mt-1.5 grid grid-cols-4 gap-1.5">
+          {ROUNDS.map((n) => (
+            <button
+              type="button"
+              key={n}
+              aria-pressed={s.review_times === n + 1}
+              onClick={() => pickRounds(n)}
+              className={`h-10 rounded-xl text-[13px] font-semibold ${s.review_times === n + 1 ? "bg-accent text-bg" : "bg-surface-2 text-muted"}`}
+            >
+              {n === 0 ? "안 함" : `${n}번`}
+            </button>
+          ))}
+        </div>
+        {s.review_times === 0 && <p className="mt-1.5 text-[12px] text-faint">지금은 예전 설정(주기 끝까지)이에요. 위에서 고르면 바뀌어요.</p>}
         {ivError ? (
           <p className="mt-2 text-[12px] text-danger">{ivError}</p>
         ) : (
           <p className="mt-2 rounded-xl bg-surface-2 px-3 py-2 text-[12px] leading-relaxed text-muted">
-            {intervalsText(ivNums)} → 그 뒤는 {baseInterval(ivNums.length, ivNums)}일, {baseInterval(ivNums.length + 1, ivNums)}일 …로 두 배씩. 마지막 단계(
-            {ivNums[ivNums.length - 1]}일)에서 ○를 두 번 연속 맞히면 졸업해요{s.review_times > 0 ? ` — 「${timesText(s.review_times)}」으로 정해 두면 그 전에 끝나요` : ""}. 목표 시험이 가까우면 간격이 그만큼 줄어요.
+            {s.review_times === 0
+              ? `틀린 날부터 ${intervalsText(ivNums)} … 끝까지 다시 나와요.`
+              : `틀린 날부터 ${cum.map((d, i) => `${d}일 뒤 ${i === 0 ? "오답" : `회독 ${i}`}`).join(" → ")} → 끝. 그날 플래너에 「오답」 과제가 생기고 알림이 와요. 틀린 날 바로 오답해도 돼요.`}
+            {exam ? " 목표 시험이 가까우면 날짜가 그만큼 당겨져요." : ""}
           </p>
         )}
-        {ivChanged && moves.length > 0 && (
-          <label className="mt-2 flex items-start gap-2 text-[12px] leading-relaxed text-muted">
-            <input type="checkbox" checked={redo} onChange={(e) => setRedo(e.target.checked)} className="mt-0.5 size-4 shrink-0 accent-[var(--accent)]" />
-            <span>
-              지금 복습 중인 {moves.length}문제도 새 주기로 다시 잡기 <span className="text-faint">(끄면 이미 잡힌 날은 그대로, 다음 복습부터 새 주기)</span>
-            </span>
-          </label>
-        )}
+        <p className="mt-2 text-[11px] leading-relaxed text-faint">문제집을 처음부터 다시 푸는 「문제집 회독」은 문제집 화면에서 시작해요.</p>
       </Card>
 
       <Card>
         <p className="text-[14px] font-bold">목표 시험</p>
         <p className="mt-0.5 text-[12px] leading-relaxed text-muted">
-          켠 시험 중 가장 가까운 시험에 맞춰 복습 간격이 너무 길어지지 않게 하고, 시험 14일 전부터는 모든 복습 문제를 한 번씩 다시 내요.
+          켠 시험 중 가장 가까운 시험에 맞춰 회독 날짜가 너무 멀어지지 않게 하고, 시험 14일 전부터는 남은 오답·회독 문제를 한 번씩 다시 내요.
         </p>
         <div className="mt-3 space-y-2">
           <Toggle label="내신 (중간·기말고사)" sub="학사일정에 있는 내 학년 시험" on={s.exam_school} onChange={(v) => set({ exam_school: v })} />
@@ -234,15 +177,15 @@ function Form({ initial, data, missing }: { initial: ReviewSettings; data: NonNu
         </div>
         <p className="mt-3 rounded-xl bg-surface-2 px-3 py-2 text-[12px] leading-relaxed text-muted">
           {exam && D !== null
-            ? `지금 목표: ${exam.name} (${mdOf(exam.day)}, D-${D}) · 복습 간격은 최대 ${capDays(D)}일`
-            : `켠 시험이 없어서 간격 상한 없이 ${intervalsText(ivError ? initial.intervals : ivNums)} …로 늘어나요.`}
+            ? `지금 목표: ${exam.name} (${mdOf(exam.day)}, D-${D}) · 회독 간격은 최대 ${capDays(D)}일`
+            : "켠 시험이 없어서 날짜를 당기지 않아요."}
         </p>
       </Card>
 
       <Card>
-        <p className="text-[14px] font-bold">복습 알림</p>
+        <p className="text-[14px] font-bold">오답 알림</p>
         <p className="mt-0.5 text-[12px] leading-relaxed text-muted">
-          안드로이드 앱(APK)에서 정한 시각에 그날 복습할 문제와 풀 문제집 분량(루틴·플래너)을 알려 줘요. 아이폰·웹은 홈 화면 카드로만 보여요.
+          안드로이드 앱(APK)에서 정한 시각에 그날 할 오답·회독과 풀 문제집 분량(루틴·플래너)을 알려 줘요. 아이폰·웹은 홈 화면 카드로만 보여요.
         </p>
         <div className="mt-3 space-y-2">
           <Toggle label="알림 받기" on={s.notify} onChange={(v) => set({ notify: v })} />

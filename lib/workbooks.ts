@@ -263,6 +263,10 @@ export const unitOf = (wb: Workbook, n: number) => wb.units.find((u) => n >= u.p
 
 /** 단원 하나에 들어가는 번호 자리 크기 (단원마다 999문제까지) */
 export const UNIT_SPAN = 1000;
+/** 이어지는 번호 문제집에서 단원으로 안 나눈 부분의 이름 (2026-12-23) — 단원 목록·"현재 단원"에는 안 보인다 */
+export const WHOLE_UNIT = "전체";
+export const NO_UNIT = "단원 없음";
+export const isRealUnit = (u: { name: string } | null | undefined): boolean => !!u && u.name !== WHOLE_UNIT && u.name !== NO_UNIT;
 /** 단원마다 1번부터 다시 시작하는 문제집인지 */
 export const perUnit = (wb: Pick<Workbook, "units">) => wb.units.length > 0 && wb.units.every((u) => (u.num_offset ?? 0) > 0);
 /** 저장된 번호 → 책에 적힌 번호와 단원 */
@@ -367,7 +371,7 @@ export function planOf(
 
 /** "123~142번" · "p.34~37" · 끝낸 쪽 분량은 "p.34~37 · 123~142번" (wb가 단원마다 다시 시작하면 「단원 3~12번」) */
 export function planText(p: Plan, mode: WbMode, wb?: Workbook): string {
-  if (mode === "review") return "오답 복습";
+  if (mode === "review") return "오답";
   if (p.finished) return "다 풀었어요";
   const nums = p.from ? (wb ? rangeLabel(wb, p.from, p.to) : p.from === p.to ? `${p.from}번` : `${p.from}~${p.to}번`) : "";
   const pages = p.pageFrom && p.pageTo ? `p.${p.pageFrom}${p.pageTo !== p.pageFrom ? `~${p.pageTo}` : ""}` : p.pageTo ? `p.${p.pageTo}까지` : "";
@@ -394,29 +398,30 @@ export function achievedText(a: { done: number; goal: number; unit: string } | n
   return { text: `${a.done}/${a.goal}${a.unit}`, short: a.done < a.goal };
 }
 
-export const amountText = (mode: WbMode, amount: number) => (mode === "review" ? "오답 복습" : mode === "pages" ? `하루 ${amount}쪽` : `하루 ${amount}문제`);
+export const amountText = (mode: WbMode, amount: number) => (mode === "review" ? "오답" : mode === "pages" ? `하루 ${amount}쪽` : `하루 ${amount}문제`);
 
 /** 진도 한 줄 — 「p.12까지 · 테마 1-6 20번까지」 */
 export const progressText = (wb: Workbook, pr: Progress) =>
   [pr.lastPage ? `p.${pr.lastPage}까지` : null, pr.lastNo ? `${numLabel(wb, pr.lastNo)}까지` : null].filter(Boolean).join(" · ");
 
-/** 오늘(또는 그 전부터) 다시 풀 날이 된 이 문제집의 복습 문제 */
-export const dueItemsOf = <T extends { workbook_id: string; state: string; due: string }>(wbId: string, items: T[], todayYmd: string): T[] =>
-  items.filter((i) => i.workbook_id === wbId && i.state === "active" && i.due <= todayYmd);
 
 /**
- * 오늘 오답할 문제 = 다시 풀 날이 된 것 + 오늘 처음 풀다 틀린 것 (2026-12-23, 사용자: "오늘 푼 문제집 오늘 오답하고 싶은데 안 떠").
- * 오늘 틀린 문제는 복습일이 내일부터라 예전엔 오늘 오답 정리에 안 보였다. 자동 과제는 여전히 복습일에만 생긴다.
+ * 오답·회독 (2026-12-23 다시 정함, 사용자: "틀린 걸 한번 더 푸는 건 오답, 오답 후 문제집을 n번 더 풀거나 틀린 걸 오답 후 n번 더 푸는 건 회독").
+ *   step 0 = 아직 오답 전 → 틀린 날부터 언제든(같은 날도) 오답할 수 있다. 자동 과제·알림만 틀리고 며칠 뒤(첫 간격)에.
+ *   step k ≥ 1 = 오답 + 회독 k−1번 함 → 다음 회독은 간격 뒤. 정한 횟수(오답 1 + 회독 n)를 채우면 끝(graduated).
  */
-export function todayItemsOf<T extends { workbook_id: string; number: number; state: string; due: string; last_reviewed: string | null }>(
-  wbId: string,
-  items: T[],
-  attempts: { workbook_id: string; number: number; kind: string; result: string; day: string }[],
-  todayYmd: string,
-): T[] {
-  const fresh = new Set(attempts.filter((a) => a.workbook_id === wbId && a.kind === "first" && a.day === todayYmd && a.result !== "o").map((a) => a.number));
-  return items.filter((i) => i.workbook_id === wbId && i.state === "active" && (i.due <= todayYmd || (fresh.has(i.number) && i.last_reviewed !== todayYmd)));
+export type WrongStage = "wrong" | "round" | "wait" | "done" | "paused";
+export function stageOf(i: { state: string; step: number; due: string }, todayYmd: string): WrongStage {
+  if (i.state === "graduated") return "done";
+  if (i.state === "suspended") return "paused";
+  if (i.step === 0) return "wrong";
+  return i.due <= todayYmd ? "round" : "wait";
 }
+/** 지금 할 오답·회독 (오늘 이미 다시 푼 건 빼고) */
+export const todoItemsOf = <T extends { workbook_id: string; state: string; step: number; due: string; last_reviewed: string | null }>(wbId: string, items: T[], todayYmd: string): T[] =>
+  items.filter((i) => i.workbook_id === wbId && i.last_reviewed !== todayYmd && (stageOf(i, todayYmd) === "wrong" || stageOf(i, todayYmd) === "round"));
+/** 회독 이름 — step 1이면 첫 회독 */
+export const roundName = (step: number) => `회독 ${step}`;
 
 /** 문제집 목록 (보관한 것 빼고) — 루틴·플래너 고르기 칩용 */
 export function useActiveWorkbooks(): Workbook[] {

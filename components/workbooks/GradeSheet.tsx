@@ -1,8 +1,8 @@
 "use client";
 
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { X } from "lucide-react";
-import { CAUSES, RESULT_MARK, finishTask, intervalsText, type Cause, type Graded, type Result, type ReviewItem, type Target } from "@/lib/review";
+import { CAUSES, RESULT_MARK, cleanFirsts, finishTask, loadWbAttempts, type Cause, type Graded, type Result, type ReviewItem, type Target } from "@/lib/review";
 import { koreanError } from "@/lib/supabase";
 import { SUBJECT_COLOR } from "@/lib/subjects";
 import { addDirectRecord, bookNo, numLabel, perUnit, planOf, planText, problemNumbers, progressOf, rangeLabel, removeTask, unitOf, type Unit, type WbTask, type Workbook } from "@/lib/workbooks";
@@ -69,6 +69,25 @@ export default function GradeSheet({
   const [causes, setCauses] = useState<Map<number, Cause>>(new Map());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // 이번 회독에 이미 채점한 표시를 불러와 채운다 — 다시 채점하면 앞 채점을 바꾸는 것이라 ○로 덮이지 않게 (2026-12-23)
+  const [prior, setPrior] = useState<Set<number> | null>(null);
+  useEffect(() => {
+    let live = true;
+    loadWbAttempts(wb.id)
+      .then((list) => {
+        if (!live) return;
+        const round = (task as { wb_round?: number | null }).wb_round ?? wb.round ?? 1;
+        const old = cleanFirsts(list.map((a) => ({ ...a, workbook_id: wb.id })), () => wb.round ?? 1).filter((a) => a.kind === "first" && a.round === round);
+        setMarks((m) => new Map([...old.map((a) => [a.number, a.result] as const), ...m]));
+        setCauses((m) => new Map([...old.flatMap((a) => (a.cause ? [[a.number, a.cause] as const] : [])), ...m]));
+        setPrior(new Set(old.map((a) => a.number)));
+      })
+      .catch((e) => live && setError(koreanError(e)));
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wb.id]);
 
   function choose(p: boolean) {
     setPartial(p);
@@ -141,7 +160,7 @@ export default function GradeSheet({
         id = created = rec.id;
       }
       try {
-        await finishTask({ id, workbook_id: wb.id }, wb, range, graded, today, exam, items, intervals);
+        await finishTask({ id, workbook_id: wb.id, wb_round: created ? wb.round : ((task as { wb_round?: number | null }).wb_round ?? null) }, wb, range, graded, today, exam, items, intervals);
       } catch (e) {
         if (created) await removeTask(created).catch(() => {});
         throw e;
@@ -302,6 +321,9 @@ export default function GradeSheet({
               <p className="mb-2 text-[11px] leading-relaxed text-faint">
                 한 번 누르면 × 실패(틀렸거나 해설을 봄), 두 번은 △ 애매(맞혔지만 오래 막히거나 찍음), 세 번은 ○로 돌아와요.
               </p>
+              {prior && numbers.some((n) => prior.has(n)) && (
+                <p className="mb-2 rounded-lg bg-surface-2 px-3 py-2 text-[12px] text-muted">이미 채점한 문제가 있어서 앞에 한 표시를 불러왔어요. 고치면 그 채점이 바뀌어요.</p>
+              )}
               <div className="grid grid-cols-6 gap-1.5">
                 {numbers.map((n, i) => {
                   const r = marks.get(n) ?? "o";
@@ -369,7 +391,7 @@ export default function GradeSheet({
             </div>
           )}
           <p className="rounded-xl bg-surface-2 px-3 py-2 text-[12px] leading-relaxed text-muted">
-            채점해야 복습이 만들어져요. △·×는 {intervalsText(intervals)} 간격으로 해설 없이 다시 풀게 돼요(복습 설정에서 바꿀 수 있어요).
+            채점해야 오답이 생겨요. △·×는 오답 목록에 들어가고, 바로 오답해도 되고 {intervals[0]}일 뒤엔 플래너에 오답 과제가 생겨요.
           </p>
           {error && <p className="rounded-xl bg-danger-soft px-3 py-2 text-[13px] text-danger">{error}</p>}
         </div>
@@ -387,7 +409,7 @@ export default function GradeSheet({
             <span />
           )}
           <button
-            disabled={busy || !rangeOk || numbers.length === 0}
+            disabled={busy || !prior || !rangeOk || numbers.length === 0}
             onClick={() => save(true)}
             className="h-12 rounded-xl bg-accent text-[14px] font-bold text-bg disabled:opacity-40"
           >
@@ -396,7 +418,7 @@ export default function GradeSheet({
               : numbers.length === 0
                 ? "번호를 적으면 채점할 수 있어요"
                 : marked.length
-                  ? `채점 저장 · 복습 ${marked.length}문제`
+                  ? `채점 저장 · 오답 ${marked.length}문제`
                   : "모두 ○ — 채점 저장"}
           </button>
         </div>
