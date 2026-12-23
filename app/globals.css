@@ -3265,3 +3265,8 @@ h2 {
   --danger: #ff5a5a;
   --live: #3ddc84;
 }
+
+/* 아래에서 올라오는 창 — 종이·과목 테마는 --surface가 반투명이라 뒤 화면 글자가 비쳤다 (2026-12-23) → 바탕색을 한 겹 깐다 */
+[role="dialog"].bg-surface {
+  background: linear-gradient(var(--surface), var(--surface)), var(--bg);
+}

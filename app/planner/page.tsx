@@ -237,17 +237,27 @@ function TaskList({ p, byTask, isToday }: { p: PlannerState; byTask: Map<string,
     if (!wb || !rv.data) return null;
     if (t.wb_mode === "review") {
       // 오답 복습 과제 (2026-12-23) — 오늘 다시 풀 날이 된 그 문제집 문제 수
-      if (t.done) return "오답 정리 끝";
       const ymd = dayToYmd(rv.data.today);
+      // 오늘 다시 풀어 맞힌 문제 수 (오답 시트에서 누른 만큼)
+      const did = t.task_date === ymd ? new Set(rv.data.attempts.filter((a) => a.workbook_id === wb.id && a.kind === "review" && a.result === "o" && a.day === ymd).map((a) => a.number)).size : 0;
+      if (t.done) return did ? `오늘 ${did}문제 오답함` : "오답 정리 끝";
       const todo = todoItemsOf(wb.id, rv.data.items, ymd);
       const w = todo.filter((i) => i.step === 0).length;
       const r = todo.length - w;
-      return todo.length ? [w ? `오답 ${w}문제` : null, r ? `회독 ${r}문제` : null].filter(Boolean).join(" · ") : "눌러서 틀린 문제 보기";
+      if (!todo.length) return did ? `오늘 ${did}문제 오답함` : "눌러서 틀린 문제 보기";
+      return [w ? `오답 ${w}문제` : null, r ? `회독 ${r}문제` : null, did ? `오늘 ${did}문제 함` : null].filter(Boolean).join(" · ");
     }
     const text = planText(planOf(wb, asWb(t), rv.data.tasks), t.wb_mode ?? "problems", wb);
     const a = achievedText(achieved(wb, asWb(t)));
     return a ? `${text} · ${a.text}` : text;
   };
+  /** 과제를 누르면 — 오답 과제는 바로 틀린 문제 목록 (2026-12-23 사용자: "과제 칸에서 문제들이 딱 뜨고 오답한 만큼 눌러서 체크"), 나머지는 편집 */
+  function openTask(t: Task) {
+    setNeedSubject(false);
+    const waiting = !rv.data && !rv.missing;
+    if (t.wb_mode === "review" && t.workbook_id && (waiting || rv.data?.wbs.has(t.workbook_id))) setFixing(t);
+    else setEditing(t);
+  }
   function check(t: Task) {
     const wb = t.workbook_id ? rv.data?.wbs.get(t.workbook_id) : null;
     if (t.wb_mode === "review") {
@@ -306,7 +316,7 @@ function TaskList({ p, byTask, isToday }: { p: PlannerState; byTask: Map<string,
               >
                 {t.done && <Check size={14} strokeWidth={3} />}
               </button>
-              <button onClick={() => (setNeedSubject(false), setEditing(t))} className="min-w-0 flex-1 text-left">
+              <button onClick={() => openTask(t)} className="min-w-0 flex-1 text-left">
                 <p className={`line-clamp-2 text-[14px] leading-snug ${t.done ? "task-done text-faint line-through" : ""}`}>{t.title}</p>
                 <p className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-muted">
                   {t.subject ? (
@@ -424,6 +434,10 @@ function TaskList({ p, byTask, isToday }: { p: PlannerState; byTask: Map<string,
           onComplete={() => {
             p.update(fixing.id, { done: true });
             setFixing({ ...fixing, done: true });
+          }}
+          onEdit={() => {
+            setEditing(fixing);
+            setFixing(null);
           }}
         />
       )}

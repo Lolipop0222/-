@@ -40,6 +40,7 @@ export default function WrongSheet({
   data,
   taskDone,
   onComplete,
+  onEdit,
   onClose,
 }: {
   wb: Workbook;
@@ -48,6 +49,8 @@ export default function WrongSheet({
   taskDone?: boolean;
   /** 할 것을 다 하거나 「과제 완료」를 누르면 */
   onComplete?: () => void;
+  /** 플래너에서 열었을 때 — 과제 이름 고치기·지우기 화면으로 */
+  onEdit?: () => void;
   onClose: () => void;
 }) {
   const today = data.today;
@@ -245,9 +248,16 @@ export default function WrongSheet({
                       : "아직 틀린 문제가 없어요"}
             </p>
           </div>
-          <button aria-label="닫기" onClick={onClose} className="grid size-8 shrink-0 place-items-center rounded-full text-muted">
-            <X size={20} />
-          </button>
+          <div className="flex shrink-0 items-center gap-1">
+            {onEdit && (
+              <button type="button" onClick={onEdit} className="h-8 whitespace-nowrap rounded-lg px-2 text-[12px] font-semibold text-muted">
+                과제 고치기
+              </button>
+            )}
+            <button aria-label="닫기" onClick={onClose} className="grid size-8 place-items-center rounded-full text-muted">
+              <X size={20} />
+            </button>
+          </div>
         </div>
 
         {nTodo + nFixed > 0 && (
@@ -264,7 +274,7 @@ export default function WrongSheet({
             </Link>
           </p>
 
-          {completed && <p className="mb-3 rounded-xl bg-live-soft px-3 py-2 text-[13px] font-semibold text-live">다 했어요! 오답 과제를 완료로 표시했어요.</p>}
+          {completed && nTodo === 0 && <p className="mb-3 rounded-xl bg-live-soft px-3 py-2 text-[13px] font-semibold text-live">다 했어요! 오답 과제를 완료로 표시했어요.</p>}
 
           {attempts !== null && items.length === 0 && <p className="py-6 text-center text-[14px] text-muted">채점할 때 △·×를 표시한 문제가 푼 날별로 여기 모여요.</p>}
           {attempts !== null && items.length > 0 && !showAll && nTodo === 0 && nFixed === 0 && <p className="py-4 text-center text-[14px] text-muted">지금 할 오답이 없어요.</p>}
@@ -309,7 +319,7 @@ export default function WrongSheet({
           {onComplete && taskDone === false && !completed ? (
             <>
               <button type="button" onClick={onClose} className="h-12 flex-1 rounded-2xl bg-surface-2 text-[15px] font-semibold">
-                나중에
+                {nFixed ? "나중에 더" : "나중에"}
               </button>
               <button
                 type="button"
