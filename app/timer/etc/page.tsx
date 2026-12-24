@@ -7,8 +7,9 @@ import { useStudy } from "@/components/StudyProvider";
 import { Card, SubHeader } from "@/components/ui";
 import { kstToday } from "@/lib/dday";
 import { WEEKDAYS, fromYmd, hm } from "@/lib/format";
-import { addEtcSession, deleteEtcSession, loadEtcSessions, updateEtcSession, type StudySession } from "@/lib/study";
+import { addEtcSession, deleteEtcSession, isLastNight, loadEtcSessions, updateEtcSession, type StudySession } from "@/lib/study";
 import { koreanError } from "@/lib/supabase";
+import { useNow } from "@/lib/useNow";
 
 const KST = 9 * 3600_000;
 /** ms → 한국 시간 "2026-11-05" / "19:30" */
@@ -142,13 +143,19 @@ function EtcSheet({ row, onClose, onDone }: { row: StudySession | null; onClose:
   const [to, setTo] = useState(end ? kstTime(end) : "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [openedAt] = useState(() => Date.now()); // 미래 시각 막기 기준 (시트를 연 시각)
+  const now = useNow() ?? 0; // 미래 시각 막기 기준
 
   // 끝 시각이 시작보다 이르면 자정을 넘긴 것으로 본다 (23:00 → 01:00)
-  const fromMs = from ? toMs(date, from) : NaN;
+  let fromMs = from ? toMs(date, from) : NaN;
   let toMsVal = to ? toMs(date, to) : NaN;
   if (toMsVal <= fromMs) toMsVal += 86_400_000;
-  const valid = !!from && !!to && toMsVal > fromMs && toMsVal <= openedAt + 60_000;
+  // 자정을 넘겨 새로 적을 때: 날짜가 오늘인데 아직 안 온 밤 시각이면 어젯밤 (직접 입력과 같은 규칙)
+  const lastNight = !row && date === kstToday() && isLastNight(fromMs, toMsVal, now);
+  if (lastNight) {
+    fromMs -= 86_400_000;
+    toMsVal -= 86_400_000;
+  }
+  const valid = !!from && !!to && toMsVal > fromMs && toMsVal <= now + 60_000;
 
   async function save() {
     if (!valid || busy) return;
@@ -219,7 +226,7 @@ function EtcSheet({ row, onClose, onDone }: { row: StudySession | null; onClose:
             <input type="time" aria-label="끝" value={to} onChange={(e) => setTo(e.target.value)} className="num h-12 rounded-xl border border-line bg-bg px-3 text-[15px] outline-none focus:border-accent" />
           </div>
           <p className="num text-center text-[13px] text-muted">
-            {from && to ? (valid ? `${hm((toMsVal - fromMs) / 1000)}${toMsVal - fromMs > 0 && kstDate(toMsVal) !== date ? " (다음 날까지)" : ""}` : "미래 시각은 넣을 수 없어요") : "시작·끝 시각을 넣어 주세요"}
+            {from && to ? (valid ? `${hm((toMsVal - fromMs) / 1000)}${toMsVal - fromMs > 0 && lastNight ? ` (어제 ${kstTime(fromMs)}부터)` : kstDate(toMsVal) !== date ? " (다음 날까지)" : ""}` : "미래 시각은 넣을 수 없어요") : "시작·끝 시각을 넣어 주세요"}
           </p>
         </div>
         {error && <p className="mt-3 rounded-xl bg-danger-soft px-3 py-2 text-[13px] text-danger">{error}</p>}

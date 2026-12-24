@@ -9,13 +9,14 @@ import { useStudy } from "@/components/StudyProvider";
 import SubjectPicker, { type SubjectChoice } from "@/components/SubjectPicker";
 import { Badge, Card, ErrorText, PrimaryButton, Segmented, SubHeader } from "@/components/ui";
 import { hm } from "@/lib/format";
-import { MANUAL_MESSAGE, addEtcSession, addManualSession, deleteManualSession, loadSessionsSince, type StudySession } from "@/lib/study";
+import { MANUAL_MESSAGE, addEtcSession, addManualSession, deleteManualSession, isLastNight, isLateNight, loadSessionsSince, type StudySession } from "@/lib/study";
 import { ETC, SUBJECTS, SUBJECT_COLOR, subjectLabel } from "@/lib/subjects";
 import { MAX_PRESETS, addPreset, deletePreset, loadPresets, type PresetStore, type TimePreset } from "@/lib/timePresets";
 import { addTask, isPlannerMissing, loadTasks, secondsByTask, updateTask, type Task } from "@/lib/planner";
 import { requestTitleCheck } from "@/lib/titles";
 import { addLectures, linkManualSession, loadLogs, useActiveCourses } from "@/lib/lectures";
 import { koreanError } from "@/lib/supabase";
+import { useNow } from "@/lib/useNow";
 
 const KST = 9 * 3600_000;
 const DAY = 24 * 3600_000;
@@ -39,6 +40,7 @@ type DayKey = (typeof DAYS)[number];
  * 공부 시간 직접 입력 (2026-11-22, 사용자: "대전고는 전자기기 금지라 몇 시 몇 분부터 몇 시 몇 분까지 입력하면 반영되게, 타이머는 그대로").
  * 서버 규칙(11-manual.sql): 오늘·어제만, 1분~4시간, 다른 기록과 안 겹치게, 하루 16시간까지. 기타는 기타 기록으로 들어간다(합계 제외).
  * 끝 시각이 시작보다 이르면 다음 날로 본다 (예: 23:00~01:00).
+ * 자정을 넘겨서 넣을 때 (2026-12-25): 「오늘」로 두고 23:51~00:00을 넣으면 어젯밤으로 알아서 넣는다(lib/study.ts isLastNight).
  * 플래너 과제 (사용자: "일과 = 플래너에 적은 하루에 할 공부"): 그날 과제를 골라 이어 붙이면(task_id) 과목이 채워지고 플래너에 그 과제 시간이 쌓인다.
  *   여기서 새 과제도 적을 수 있고, 기록하면서 완료로 표시할 수 있다.
  * 내 일과(lib/timePresets.ts, 계정 저장): 자주 쓰는 시간대를 저장해 두고 한 번에 채운다 — 그날 이미 기록된 일과는 ✓.
@@ -51,7 +53,7 @@ export default function ManualEntryPage() {
   const grade = auth.status === "ready" ? auth.profile.grade : null;
   const uid = auth.status === "ready" ? auth.user.id : null;
 
-  const [now, setNow] = useState<number | null>(null);
+  const now = useNow();
   const [day, setDay] = useState<DayKey>("오늘");
   const [choice, setChoice] = useState<SubjectChoice>({ subject: null, detail: null, lecture: false });
   const [start, setStart] = useState("");
@@ -67,18 +69,13 @@ export default function ManualEntryPage() {
   const [adding, setAdding] = useState(false);
   // 플래너 과제 (그날)
   const [tasks, setTasks] = useState<Task[] | null | "missing">(null);
-  const [taskId, setTaskId] = useState<string | null>(null);
+  const [task, setTask] = useState<Task | null>(null); // 고른 과제 — 자정이 지나 목록이 바뀌어도 그대로 둔다
   const [markDone, setMarkDone] = useState(false);
   // 인강 커리 (인강 탭) — 인강을 고르면 커리에 잇고 들은 강 수도 같이 기록
   const courses = useActiveCourses();
   const [courseId, setCourseId] = useState<string | null>(null);
   const [lecCount, setLecCount] = useState(1);
   const [newTask, setNewTask] = useState<string | null>(null);
-
-  useEffect(() => {
-    const t = setTimeout(() => setNow(Date.now()), 0);
-    return () => clearTimeout(t);
-  }, []);
 
   useEffect(() => {
     if (!uid) return;
@@ -137,16 +134,16 @@ export default function ManualEntryPage() {
       alive = false;
     };
   }, [dateStr]);
-  const taskList = Array.isArray(tasks) ? tasks : [];
+  const dayTasks = Array.isArray(tasks) ? tasks : [];
+  const taskList = task && !dayTasks.some((t) => t.id === task.id) ? [task, ...dayTasks] : dayTasks;
   const taskSec = useMemo(() => (day0 !== null && rows ? secondsByTask(rows, day0, now ?? 0) : new Map<string, number>()), [rows, day0, now]);
-  const task = taskList.find((t) => t.id === taskId) ?? null;
 
   function pickTask(t: Task) {
-    if (taskId === t.id) {
-      setTaskId(null);
+    if (task?.id === t.id) {
+      setTask(null);
       return;
     }
-    setTaskId(t.id);
+    setTask(t);
     setMarkDone(false);
     if (t.subject) setChoice({ subject: t.subject, detail: t.detail, lecture: t.lecture });
     setMsg(null);
@@ -160,7 +157,7 @@ export default function ManualEntryPage() {
       const t = await addTask(dateStr, title.slice(0, 60), sub, { detail: choice.detail, lecture: choice.lecture });
       setTasks((x) => (Array.isArray(x) ? [...x, t] : [t]));
       setNewTask(null);
-      setTaskId(t.id);
+      setTask(t);
       setMarkDone(false);
     } catch (e) {
       setMsg({ ok: false, text: koreanError(e) });
@@ -190,23 +187,41 @@ export default function ManualEntryPage() {
     };
   }, [today0, study.version]);
 
-  // 고른 시간 (끝이 시작보다 이르면 다음 날)
-  const range = useMemo(() => {
-    if (day0 === null || !start || !end) return null;
-    const s = day0 + timeMs(start);
-    let e = day0 + timeMs(end);
-    const nextDay = e <= s;
-    if (nextDay) e += DAY;
-    return { s, e, sec: Math.round((e - s) / 1000), nextDay };
-  }, [day0, start, end]);
+  /** 시각 → 실제 구간. 끝이 시작보다 이르면 다음 날, 「오늘」인데 아직 안 온 밤 시각이면 어젯밤(lastNight) */
+  const spanOf = useCallback(
+    (from: string, to: string) => {
+      if (day0 === null || now === null || !from || !to) return null;
+      let s = day0 + timeMs(from);
+      let e = day0 + timeMs(to);
+      if (e <= s) e += DAY;
+      const lastNight = day === "오늘" && isLastNight(s, e, now);
+      if (lastNight) {
+        s -= DAY;
+        e -= DAY;
+      }
+      return { s, e, sec: Math.round((e - s) / 1000), lastNight };
+    },
+    [day0, now, day],
+  );
+  const range = useMemo(() => spanOf(start, end), [spanOf, start, end]);
+  const future = !!range && now !== null && range.e > now + 60_000;
+  // 날짜를 잘못 고른 것 같을 때 바꾸는 단추: 낮에 「오늘」인데 아직 안 온 시각 → 어제 / 새벽에 「어제」인데 방금 지난 시각 → 오늘
+  const otherDay: DayKey | null =
+    !range || now === null ? null : day === "오늘" ? (future && range.e - DAY <= now ? "어제" : null) : isLateNight(now) && range.e + DAY <= now + 60_000 ? "오늘" : null;
+
+  function changeDay(d: DayKey) {
+    if (d === day) return;
+    setDay(d);
+    setMsg(null);
+    setTasks(null);
+  }
 
   /** 그날 이 일과 시간대에 이미 기록이 있으면 ✓ (절반 넘게 겹치면) */
   const presetDone = useCallback(
     (p: TimePreset) => {
-      if (day0 === null || !rows) return false;
-      const s0 = day0 + timeMs(p.start);
-      let e0 = day0 + timeMs(p.end);
-      if (e0 <= s0) e0 += DAY;
+      const span = spanOf(p.start, p.end);
+      if (!span || !rows) return false;
+      const { s: s0, e: e0 } = span;
       const covered = rows.reduce((acc, r) => {
         const s = Date.parse(r.started_at);
         const e = r.ended_at ? Date.parse(r.ended_at) : (now ?? s);
@@ -214,18 +229,20 @@ export default function ManualEntryPage() {
       }, 0);
       return covered * 2 >= e0 - s0;
     },
-    [day0, rows, now],
+    [spanOf, rows, now],
   );
 
   const etcLabels = useMemo(() => [...new Set((rows ?? []).filter((r) => r.subject === ETC && r.label).map((r) => r.label as string))].slice(0, 6), [rows]);
 
   const dayRows = useMemo(() => {
     if (!rows || day0 === null) return [];
+    // 새벽에는 어젯밤 기록도 같이 (방금 넣은 23:51~00:00이 안 보이면 안 들어간 줄 안다)
+    const from = day === "오늘" && now !== null && isLateNight(now) ? day0 - 6 * 3600_000 : day0;
     return rows.filter((r) => {
       const t = Date.parse(r.started_at);
-      return t >= day0 && t < day0 + DAY;
+      return t < day0 + DAY && (t >= from || (!!r.ended_at && Date.parse(r.ended_at) > day0));
     });
-  }, [rows, day0]);
+  }, [rows, day0, day, now]);
 
   const clash = useMemo(() => {
     if (!range || choice.subject === ETC) return null;
@@ -246,8 +263,8 @@ export default function ManualEntryPage() {
         ? "1분 이상이어야 해요"
         : range.sec > 4 * 3600
           ? "한 번에 4시간까지 넣을 수 있어요"
-          : now !== null && range.e > now + 60_000
-            ? "아직 오지 않은 시간이에요"
+          : future && now !== null
+            ? `지금은 ${hhmm(now)}이에요. 아직 안 지난 시각은 넣을 수 없어요`
             : clash
               ? `${hhmm(Date.parse(clash.started_at))}~${clash.ended_at ? hhmm(Date.parse(clash.ended_at)) : "지금"} ${subjectLabel(clash.subject)} 기록과 겹쳐요`
               : null;
@@ -261,9 +278,9 @@ export default function ManualEntryPage() {
     setMsg(null);
     try {
       if (choice.subject === ETC) {
-        await addEtcSession(etcLabel.trim().slice(0, 20), range.s, range.e, taskId);
+        await addEtcSession(etcLabel.trim().slice(0, 20), range.s, range.e, task?.id ?? null);
       } else {
-        const r = await addManualSession(choice.subject, range.s, range.e, choice.detail, choice.lecture, taskId);
+        const r = await addManualSession(choice.subject, range.s, range.e, choice.detail, choice.lecture, task?.id ?? null);
         if (r !== "ok") {
           setMsg({ ok: false, text: MANUAL_MESSAGE[r] ?? "다시 확인해 주세요." });
           return;
@@ -292,8 +309,8 @@ export default function ManualEntryPage() {
           doneText = " (과제 완료 표시는 플래너에서 해 주세요)";
         }
       }
-      setMsg({ ok: true, text: `${hhmm(range.s)}~${hhmm(range.e)} ${what} ${hm(range.sec)}을 기록했어요.${doneText}${lecText}` });
-      setTaskId(null);
+      setMsg({ ok: true, text: `${range.lastNight ? `어제(${mdText(range.s)}) ` : ""}${hhmm(range.s)}~${hhmm(range.e)} ${what} ${hm(range.sec)}을 기록했어요.${doneText}${lecText}` });
+      setTask(null);
       setMarkDone(false);
       setStart(end);
       setEnd("");
@@ -318,7 +335,7 @@ export default function ManualEntryPage() {
     }
   }
 
-  const dayTotal = dayRows.filter((r) => r.subject !== ETC && !r.lecture && r.ended_at && (r.duration ?? 0) <= 14400).reduce((s, r) => s + (r.duration ?? 0), 0);
+  const dayTotal = dayRows.filter((r) => Date.parse(r.started_at) >= (day0 ?? 0) && r.subject !== ETC && !r.lecture && r.ended_at && (r.duration ?? 0) <= 14400).reduce((s, r) => s + (r.duration ?? 0), 0);
 
   return (
     <>
@@ -338,10 +355,9 @@ export default function ManualEntryPage() {
                 items={DAYS}
                 value={day}
                 onChange={(d) => {
-                  setDay(d);
-                  setMsg(null);
-                  setTaskId(null);
-                  setTasks(null);
+                  if (d === day) return;
+                  changeDay(d);
+                  setTask(null);
                 }}
               />
               <p className="mt-1.5 text-[11px] text-faint">
@@ -362,7 +378,7 @@ export default function ManualEntryPage() {
                 ) : (
                   <div className="space-y-1.5">
                     {taskList.map((t) => {
-                      const on = taskId === t.id;
+                      const on = task?.id === t.id;
                       const sec = taskSec.get(t.id) ?? 0;
                       return (
                         <button
@@ -568,8 +584,17 @@ export default function ManualEntryPage() {
                 <p className="mt-2 flex items-center gap-1.5 text-[13px]">
                   <Clock3 size={14} className="text-accent" />
                   <b className="num">{hm(range.sec)}</b>
-                  {range.nextDay && <span className="text-muted">(끝은 다음 날 {hhmm(range.e)})</span>}
+                  <span className="num text-muted">
+                    {mdText(range.s)} {hhmm(range.s)} ~ {mdText(range.e) !== mdText(range.s) && `${mdText(range.e)} `}
+                    {hhmm(range.e)}
+                  </span>
                 </p>
+              )}
+              {range?.lastNight && <p className="mt-1 text-[12px] text-muted">어젯밤 공부라서 어제({mdText(range.s)}) 기록으로 들어가요.</p>}
+              {otherDay && range && (
+                <button type="button" onClick={() => changeDay(otherDay)} className="mt-2 rounded-lg border border-accent px-2.5 py-1.5 text-[12px] font-semibold text-accent">
+                  {otherDay === "어제" ? "어제" : "오늘"}({mdText(range.s + (otherDay === "어제" ? -DAY : DAY))}) 공부한 거예요
+                </button>
               )}
             </div>
 
@@ -603,6 +628,7 @@ export default function ManualEntryPage() {
                   <span className="h-8 w-1 shrink-0 rounded-full" style={{ background: SUBJECT_COLOR[r.subject] }} />
                   <div className="min-w-0 flex-1">
                     <p className="num text-[14px] font-semibold">
+                      {Date.parse(r.started_at) < (day0 ?? 0) && <span className="mr-1 text-[12px] font-normal text-muted">어제</span>}
                       {hhmm(Date.parse(r.started_at))}~{r.ended_at ? hhmm(Date.parse(r.ended_at)) : "지금"}
                     </p>
                     <p className="truncate text-[12px] text-muted">

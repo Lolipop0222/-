@@ -309,6 +309,22 @@ export const MANUAL_MESSAGE: Record<Exclude<ManualResult, "ok">, string> = {
   limit: "직접 입력은 하루 20개까지예요.",
 };
 
+/** 새벽(0~6시)인지 — 이때 넣는 밤 시각은 어젯밤 공부다 */
+export const isLateNight = (now: number) => now - kstDayStart(now) < 6 * 3600_000;
+
+/**
+ * 날짜를 "오늘"로 두고 넣은 시각이 아직 안 왔는데 어젯밤 것이면 true (2026-12-25, 사용자: 00:47에 23:51~00:00을 넣었더니 "아직 오지 않은 시간").
+ * 말없이 어제로 넣는 건 틀릴 수 없을 때만: 시작이 낮 12시 뒤이고 아직 안 왔으며,
+ * 지금이 새벽이거나(00:47에 23:51~00:00), 저녁 6시 전에 자정을 넘긴 구간(15:00에 23:00~01:00)을 넣을 때.
+ * 그 밖에(23:50에 23:51~00:00, 00:47에 00:30~01:30, 낮에 16:00~17:00)는 옮기지 않는다 — 화면이 물어본다.
+ */
+export function isLastNight(start: number, end: number, now: number): boolean {
+  const day0 = kstDayStart(now);
+  const hour = (now - day0) / 3600_000;
+  const evening = start - day0 >= 12 * 3600_000 && start > now;
+  return evening && end - DAY <= now + 60_000 && (isLateNight(now) || (hour < 18 && end >= day0 + DAY));
+}
+
 /** 순위·레벨·칭호에 들어가는 6과목 (인강 표시 가능). 시작·끝은 ms */
 /** taskId = 플래너 과제와 이어 붙이기 (그 과제 시간으로 쌓인다) */
 export async function addManualSession(
