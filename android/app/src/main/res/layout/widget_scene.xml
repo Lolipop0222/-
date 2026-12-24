@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 밤 풍경 위젯 (SceneWidget.java): 웹이 구운 그림 24장을 ViewFlipper가 200ms마다 넘긴다 (한 바퀴 4.8초). 그림은 위젯 실제 크기에 맞춰 굽는다(WidgetBridgePlugin.installed의 _px).
+     위젯 비율이 조금 달라도 가운데를 꽉 채운다(centerCrop, widget_scene_frame.xml) -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_bg"
+    android:clipToOutline="true">
+    <ViewFlipper
+        android:id="@+id/scene_flip"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:autoStart="true"
+        android:flipInterval="200"
+        android:visibility="gone" />
+    <TextView
+        android:id="@+id/scene_empty"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:gravity="center"
+        android:padding="12dp"
+        android:text="대품타를 한 번 열면\n그림이 그려져요"
+        android:textColor="#A9A4C8"
+        android:textSize="12sp" />
+</FrameLayout>

@@ -2,4 +2,6 @@
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
     <external-path name="my_images" path="." />
     <cache-path name="my_cache_images" path="." />
+    <!-- 밤 풍경 위젯 그림 (SceneWidget.java — 런처에 읽기 권한을 주고 content:// 주소로 넘긴다) -->
+    <files-path name="scenes" path="scenes/" />
 </paths>

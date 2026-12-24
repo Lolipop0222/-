@@ -8,7 +8,7 @@ export function PageHeader({ title, sub, right }: { title: string; sub?: ReactNo
     <header className="flex items-end justify-between px-5 pb-4 pt-[calc(env(safe-area-inset-top)+20px)]">
       <div>
         {sub && <p className="mb-1 text-[13px] text-muted">{sub}</p>}
-        <h1 className="text-[26px] font-bold tracking-tight">{title}</h1>
+        <h1 className="page-title text-[26px] font-bold tracking-tight">{title}</h1>
       </div>
       {right}
     </header>
@@ -16,21 +16,26 @@ export function PageHeader({ title, sub, right }: { title: string; sub?: ReactNo
 }
 
 /** 하위 화면 상단 (뒤로가기) */
-export function SubHeader({ title, back, right }: { title: string; back: string; right?: ReactNode }) {
+/** back이 없으면 뒤로 단추 없이 (아래 탭 화면 — 플래너) */
+export function SubHeader({ title, back, right }: { title: string; back?: string; right?: ReactNode }) {
   return (
-    <header className="sticky top-0 z-30 flex h-14 items-center gap-2 bg-bg/90 px-2 pt-[env(safe-area-inset-top)] backdrop-blur-lg">
-      <Link href={back} aria-label="뒤로" className="grid size-10 place-items-center rounded-full text-muted active:bg-surface-2">
-        <ArrowLeft size={22} />
-      </Link>
-      <h1 className="flex-1 text-[17px] font-semibold">{title}</h1>
+    <header className="sticky top-0 z-30 flex h-[calc(3.5rem+env(safe-area-inset-top))] items-center gap-2 bg-bg/90 px-2 pt-[env(safe-area-inset-top)] backdrop-blur-lg">
+      {back ? (
+        <Link href={back} aria-label="뒤로" className="grid size-10 place-items-center rounded-full text-muted active:bg-surface-2">
+          <ArrowLeft size={22} />
+        </Link>
+      ) : (
+        <span className="w-2" />
+      )}
+      <h1 className={`flex-1 font-semibold ${back ? "text-[17px]" : "text-[20px] font-bold tracking-tight"}`}>{title}</h1>
       {right}
     </header>
   );
 }
 
-/** flush: 안쪽 여백 없이 (목록을 꽉 채울 때) */
+/** flush: 안쪽 여백 없이 (목록을 꽉 채울 때). card·card-flush는 과목 테마의 카드 테두리 장식용 (globals.css) */
 export function Card({ children, className = "", flush }: { children: ReactNode; className?: string; flush?: boolean }) {
-  return <section className={`rounded-2xl border border-line bg-surface ${flush ? "overflow-hidden" : "p-4"} ${className}`}>{children}</section>;
+  return <section className={`card rounded-2xl border border-line bg-surface ${flush ? "card-flush overflow-hidden" : "p-4"} ${className}`}>{children}</section>;
 }
 
 export function SectionTitle({ children, href, action }: { children: ReactNode; href?: string; action?: string }) {
@@ -58,7 +63,7 @@ const TONE: Record<Tone, string> = {
 };
 
 export function Badge({ children, tone = "neutral" }: { children: ReactNode; tone?: Tone }) {
-  return <span className={`inline-flex items-center rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${TONE[tone]}`}>{children}</span>;
+  return <span className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${TONE[tone]}`}>{children}</span>;
 }
 
 /** 가로 탭 (전교/학년/반/그룹 같은 것) */
@@ -150,4 +155,24 @@ export function ListRow({
   ) : (
     <button className={`${cls} w-full text-left`}>{inner}</button>
   );
+}
+
+/** 아이콘 + 입력칸 한 줄 (로그인·비밀번호 화면) */
+export function InputRow({ icon, children }: { icon: ReactNode; children: ReactNode }) {
+  return (
+    <label className="flex h-14 items-center gap-3 rounded-2xl border border-line bg-surface px-4 text-[16px] focus-within:border-accent">
+      <span className="text-muted">{icon}</span>
+      {children}
+    </label>
+  );
+}
+
+export const inputCls = "h-full w-full bg-transparent outline-none placeholder:text-faint";
+
+export function ErrorText({ children }: { children: ReactNode }) {
+  return <p className="rounded-xl bg-danger-soft px-4 py-3 text-[14px] text-danger">{children}</p>;
+}
+
+export function InfoText({ children }: { children: ReactNode }) {
+  return <p className="rounded-xl bg-live-soft px-4 py-3 text-[14px] text-live">{children}</p>;
 }

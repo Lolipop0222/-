@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 밤 풍경 위젯의 그림 한 장 (ViewFlipper 안) -->
+<ImageView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/scene_frame"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:contentDescription="공부 기록으로 그린 밤 풍경"
+    android:scaleType="centerCrop" />

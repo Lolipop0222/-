@@ -52,10 +52,18 @@ export function mergeDdays(exams: Exam[], custom: CustomDday[], today = kstToday
 
 // ── 서버 호출 ──
 
-export async function fetchExams(): Promise<ExamsResponse> {
-  const res = await fetch("/api/exams");
-  if (!res.ok) throw new Error(String(res.status));
-  return res.json();
+// 처음 열 때 홈·디데이·복습이 같은 시험 목록을 한꺼번에 부른다 → 진행 중인 요청 하나를 같이 쓰고, 1분 동안은 받은 걸 그대로
+let examsReq: { at: number; p: Promise<ExamsResponse> } | null = null;
+
+export function fetchExams(): Promise<ExamsResponse> {
+  if (examsReq && performance.now() - examsReq.at < 60_000) return examsReq.p;
+  const p = fetch("/api/exams").then((res) => {
+    if (!res.ok) throw new Error(String(res.status));
+    return res.json() as Promise<ExamsResponse>;
+  });
+  examsReq = { at: performance.now(), p };
+  p.catch(() => { if (examsReq?.p === p) examsReq = null; });
+  return p;
 }
 
 export async function listCustomDdays(): Promise<CustomDday[]> {
